@@ -1,0 +1,15 @@
+{
+    "transfers": {
+        "from_client": {
+            "references": {},
+            "storyboard": {}
+        },
+        "wip": {}
+    },
+    "build": {
+        "assets": {},
+        "sequences": {},
+        "rnd": {}
+    },
+    "publish": {}
+}
