@@ -1,15 +1,26 @@
 {
-    "transfers": {
-        "from_client": {
-            "references": {},
-            "storyboard": {}
-        },
-        "wip": {}
+    "_project_files": {},
+    "assets": {
+        "character": {},
+        "environment": {},
+        "prop": {},
+        "rnd": {},
+        "texture": {}
     },
-    "build": {
-        "assets": {},
-        "sequences": {},
-        "rnd": {}
+    "cache": {},
+    "deliverables": {
+        "final": {},
+        "review": {}
     },
-    "publish": {}
+    "plates": {},
+    "publish": {},
+    "ref": {},
+    "renders": {
+        "3d": {},
+        "comp": {}
+    },
+    "scripts": {},
+    "shots": {},
+    "src": {},
+    "temp": {}
 }
