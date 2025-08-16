@@ -44,12 +44,7 @@
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">QLabel{
-color:black;
-border: 2px solid black;
-border-radius: 4px;
-background-color:rgb(245, 194, 17)
-}</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>Shot</string>
@@ -102,13 +97,7 @@ background-color:rgb(245, 194, 17)
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">QLabel{
-color:black;
-border: 1px solid black;
-border-radius: 2px;
-
-}
-</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>Start Frame</string>
@@ -147,13 +136,7 @@ border-radius: 2px;
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">QLabel{
-color:black;
-border: 1px solid black;
-border-radius: 2px;
-
-}
-</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>End Frame</string>

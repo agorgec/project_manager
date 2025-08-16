@@ -8,24 +8,61 @@ class ProjectCreator:
         self.root_path = Path(root_path)
         self.job_path = None
         self.job_name = None
-        self.seq_name = None
+        self.is_episodic = False
+        self.subdirs = [
+            "cache",
+            "renders/3d",
+            "renders/comp",
+            "publish",
+        ]
 
-    def resolve_path(self, base_path, structure):
-        paths = []
-        for key, value in structure.items():
-            current_path = base_path / key
-            if isinstance(value, dict) and value:
-                paths += self.resolve_path(current_path, value)
-            else:
-                paths.append(current_path)
-
-        return paths
-
-    def load_json(self, template):
-        with open(template, "r", encoding="utf-8") as file:
+    # ---------------- Utility helpers ----------------
+    def load_json(self, path):
+        with open(path, "r", encoding="utf-8") as file:
             return json.load(file)
 
-    def dump_settings(self, fps, episodic):
+    def save_json(self, path, data):
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4)
+
+    def get_settings(self):
+        return self.load_json(self.job_path / "settings.json")
+
+    def save_settings(self, settings):
+        self.save_json(self.job_path / "settings.json", settings)
+
+    def resolve_path(self, base_path, structure):
+        """Recursively turn a nested dict into a list of paths."""
+        paths = []
+        for key, value in structure.items():
+            current = base_path / key
+            if isinstance(value, dict) and value:
+                paths.extend(self.resolve_path(current, value))
+            else:
+                paths.append(current)
+        return paths
+
+    def create_paths(self, paths):
+        for path in paths:
+            path.mkdir(parents=True, exist_ok=True)
+            print(f"Created: {path}")
+
+    # ---------------- Main API ----------------
+    def create_job(self, template_json, fps, episodic=False):
+        if not self.job_name:
+            raise ValueError("job_name must be set before creating a job.")
+
+        if self.job_path.exists():
+            raise FileExistsError(f"Job '{self.job_name}' already exists.")
+
+        template = self.load_json(template_json)
+        template.setdefault("episodes" if episodic else "sequences", {})
+
+        # Create folder structure
+        paths = self.resolve_path(self.job_path, template)
+        self.create_paths(paths)
+
+        # Write settings
         settings = {
             "creator": getuser(),
             "job_name": self.job_name,
@@ -33,77 +70,28 @@ class ProjectCreator:
             "fps": fps,
             "episodic": episodic,
         }
-        with open(self.job_path / "settings.json", "w", encoding="utf-8") as f:
-            json.dump(settings, f, indent=4)
+        self.save_settings(settings)
 
-    def create_paths(self, paths):
-        for path in paths:
-            if not path.exists():
-                path.mkdir(parents=True)
-                print(f"Created: {path}")
+    def create_episode(self, ep_name):
+        if not self.job_path:
+            raise ValueError("No job created yet.")
 
-    def create_job(self, job_name, template_json, fps, episodic=False):
-        self.job_name = job_name
-        self.job_path = self.root_path / self.job_name
+        base_paths = [self.job_path / subdir / ep_name for subdir in self.subdirs]
+        self.create_paths(base_paths)
 
-        if not self.job_path.exists():
-            template = self.load_json(template_json)
-            paths = self.resolve_path(self.job_path, template)
-            self.create_paths(paths)
-            self.dump_settings(fps, episodic)
-
-    def create_component(
-        self, seq_name, shot_name=None, frange=None, template_json=None
-    ):
-        subdirs = [
-            "shots",
-            "cache",
-            "renders/3d",
-            "renders/comp",
-            "publish",
-        ]
-
-        settings_path = str(self.job_path / "settings.json")
-        settings_json = self.load_json(settings_path)
-
-        # Create paths
-        if shot_name and template_json:
-            base_paths = [
-                self.job_path / subdir / seq_name / shot_name for subdir in subdirs
-            ]
-            template = self.load_json(template_json)
-            resolved_paths = [
-                resolved_path
-                for base in base_paths
-                for resolved_path in self.resolve_path(base, template)
-            ]
-            self.create_paths(resolved_paths)
-
-            # Update settings JSON for shot
-            sequence = settings_json.setdefault("sequences", {}).setdefault(
-                seq_name, {}
-            )
-            sequence.setdefault("shots", {})[shot_name] = {"frange": frange}
-
-        else:
-            base_paths = [self.job_path / subdir / seq_name for subdir in subdirs]
-            self.create_paths(base_paths)
-
-            # Update settings JSON for sequence only
-            settings_json.setdefault("sequences", {})[seq_name] = {}
-
-        with open(settings_path, "w", encoding="utf-8") as f:
-            json.dump(settings_json, f, indent=4)
+        settings = self.get_settings()
+        settings.setdefault("episodes", {})[ep_name] = {}
+        self.save_settings(settings)
 
     def create_asset(self, args, frange, template_json):
+        if not self.job_path:
+            raise ValueError("No job created yet.")
+
         asset_type, value = args
         if not value:
-            return
+            return  # nothing to create
 
-        settings_path = str(self.job_path / "settings.json")
-        settings_json = self.load_json(settings_path)
-
-        # Prepare paths
+        template = self.load_json(template_json)
         base_dirs = [
             "assets",
             "cache/assets",
@@ -111,20 +99,79 @@ class ProjectCreator:
             "renders/comp/assets",
             "publish/assets",
         ]
-        template = self.load_json(template_json)
+
+        # Generate all paths
         all_paths = [
-            resolved_path
+            resolved
             for base in base_dirs
-            for resolved_path in self.resolve_path(
+            for resolved in self.resolve_path(
                 self.job_path / f"{base}/{asset_type}/{value}", template
             )
         ]
         self.create_paths(all_paths)
 
-        # Update settings.json
-        settings_json.setdefault("assets", {}).setdefault(asset_type, {})[value] = {
+        # Update settings
+        settings = self.get_settings()
+        settings.setdefault("assets", {}).setdefault(asset_type, {})[value] = {
             "frange": frange
         }
+        settings["assets"][asset_type][value].setdefault("leaf", True)
+        self.save_settings(settings)
 
-        with open(settings_path, "w", encoding="utf-8") as f:
-            json.dump(settings_json, f, indent=4)
+    def create_sequence(self, seq_name, ep_name=None):
+        if not self.job_path:
+            raise ValueError("No job created yet.")
+
+        if ep_name:
+            base_paths = [
+                self.job_path / subdir / ep_name / seq_name for subdir in self.subdirs
+            ]
+        else:
+            base_paths = [self.job_path / subdir / seq_name for subdir in self.subdirs]
+
+        self.create_paths(base_paths)
+
+        # Update settings
+        settings = self.get_settings()
+
+        if ep_name:
+            settings["episodes"][ep_name][seq_name] = {}
+        else:
+            settings.setdefault("sequences", {})[seq_name] = {}
+
+        self.save_settings(settings)
+
+    def create_shot(self, seq_name, shot_name, frange, template_json, ep_name=None):
+        if not self.job_path:
+            raise ValueError("No Job created yet")
+
+        # Create paths
+        if ep_name:
+            base_paths = [
+                self.job_path / subdir / ep_name / seq_name / shot_name
+                for subdir in self.subdirs
+            ]
+        else:
+            base_paths = [
+                self.job_path / subdir / seq_name / shot_name for subdir in self.subdirs
+            ]
+
+        template = self.load_json(template_json)
+        resolved_paths = [
+            resolved_path
+            for base in base_paths
+            for resolved_path in self.resolve_path(base, template)
+        ]
+        self.create_paths(resolved_paths)
+
+        # Update settings
+        settings = self.get_settings()
+
+        if ep_name:
+            settings["episodes"][ep_name][seq_name][shot_name] = {"frange": frange}
+            settings["episodes"][ep_name][seq_name][shot_name].setdefault("leaf", True)
+        else:
+            settings["sequences"][seq_name][shot_name] = {"frange": frange}
+            settings["sequences"][seq_name][shot_name].setdefault("leaf", True)
+
+        self.save_settings(settings)

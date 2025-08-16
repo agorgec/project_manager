@@ -50,12 +50,7 @@
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">QLabel{
-color:black;
-border: 2px solid black;
-border-radius: 4px;
-background-color:#e64553
-}</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>Sequence</string>
