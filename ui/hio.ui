@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>900</width>
-    <height>600</height>
+    <width>1331</width>
+    <height>799</height>
    </rect>
   </property>
   <property name="minimumSize">
@@ -18,7 +18,8 @@
   </property>
   <property name="font">
    <font>
-    <family>Noto Sans Mono</family>
+    <family>Segoe UI</family>
+    <pointsize>10</pointsize>
     <bold>true</bold>
    </font>
   </property>
@@ -26,39 +27,141 @@
    <string>HIO</string>
   </property>
   <property name="styleSheet">
-   <string notr="true"/>
+   <string notr="true">/* === Global Dialog === */
+QDialog {
+    background-color: #2b2b2b;
+    color: #e0e0e0;
+    font-family: &quot;Segoe UI&quot;, &quot;Roboto&quot;, &quot;Consolas&quot;, sans-serif;
+    font-size: 10pt;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+}
+
+/* === Labels === */
+QLabel {
+    color: #f0f0f0;
+}
+
+/* === ComboBoxes === */
+QComboBox {
+    background-color: #333333;
+    color: #e0e0e0;
+    border: 1px solid #444444;
+    border-radius: 4px;
+    padding: 3px 8px;
+}
+QComboBox:hover {
+    border: 1px solid #ff7a1f; /* Houdini orange highlight */
+}
+QComboBox::drop-down {
+    border: none;
+    background: transparent;
+    width: 18px;
+}
+QComboBox QAbstractItemView {
+    background-color: #2b2b2b;
+    selection-background-color: #ff7a1f;
+    selection-color: black;
+}
+
+/* === Push Buttons === */
+QPushButton {
+    background-color: #333333;
+    color: #e0e0e0;
+    border: 1px solid #444444;
+    border-radius: 4px;
+    padding: 4px 10px;
+}
+QPushButton:hover {
+    background-color: #3a3a3a;
+    border: 1px solid #ff7a1f;
+}
+QPushButton:pressed {
+    background-color: #ff7a1f;
+    color: black;
+    border: 1px solid #ff7a1f;
+}
+
+/* === Table Widget === */
+QTableWidget {
+    background-color: #2b2b2b;
+    color: #e0e0e0;
+    border: 1px solid #3c3c3c;
+    gridline-color: #3c3c3c;
+    selection-background-color: #ff7a1f;
+    selection-color: #000000;
+    alternate-background-color: #242424;
+    font-family: &quot;Segoe UI&quot;, &quot;Roboto&quot;, sans-serif;
+    font-size: 10pt;
+    border-radius: 4px;
+}
+QTableWidget::item {
+    padding: 6px;
+}
+QTableWidget::item:hover {
+    background-color: #3a3a3a;
+}
+QTableWidget::item:selected {
+    background-color: #ff7a1f;
+    color: #000000;
+}
+QTableWidget:focus {
+    outline: none;
+}
+
+/* === Table Headers === */
+QHeaderView::section {
+    background-color: #333333;
+    color: #aaaaaa;
+    padding: 4px;
+    border: 1px solid #444444;
+    font-weight: normal;
+}
+QHeaderView::section:horizontal {
+    border-bottom: 1px solid #444444;
+}
+QHeaderView::section:vertical {
+    border-right: 1px solid #444444;
+}
+
+/* === Remove corner &quot;select all&quot; button styling */
+QTableCornerButton::section {
+    background-color: #333333;
+    border: 1px solid #444444;
+}
+
+/* === Checkboxes === */
+QCheckBox {
+    spacing: 5px;
+    color: #e0e0e0;
+}
+QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #555555;
+    background-color: #2c2c2c;
+}
+QCheckBox::indicator:checked {
+    background-color: #ff7a1f;
+    border: 1px solid #ff7a1f;
+}
+
+/* === Separators === */
+QFrame[frameShape=&quot;4&quot;] { /* HLine */
+    color: #444444;
+    background-color: #444444;
+    max-height: 1px;
+}
+
+</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_3">
      <item>
-      <widget class="QLabel" name="branch_lbl">
+      <widget class="QComboBox" name="component_cmbBox">
        <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Minimum">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <italic>false</italic>
-         <bold>true</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Branch</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QComboBox" name="branch_cmbBox">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Minimum">
+        <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
          <verstretch>0</verstretch>
         </sizepolicy>
@@ -69,40 +172,14 @@
          <height>0</height>
         </size>
        </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <italic>false</italic>
-         <bold>true</bold>
-        </font>
-       </property>
-       <property name="acceptDrops">
-        <bool>false</bool>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="editable">
-        <bool>false</bool>
-       </property>
-       <property name="currentText">
-        <string>main</string>
-       </property>
-       <property name="frame">
-        <bool>false</bool>
-       </property>
-       <item>
-        <property name="text">
-         <string>main</string>
-        </property>
-       </item>
-      </widget>
-     </item>
-     <item>
-      <widget class="QComboBox" name="component_cmbBox">
        <property name="currentIndex">
         <number>3</number>
+       </property>
+       <property name="sizeAdjustPolicy">
+        <enum>QComboBox::AdjustToContents</enum>
+       </property>
+       <property name="duplicatesEnabled">
+        <bool>true</bool>
        </property>
        <item>
         <property name="text">
@@ -137,15 +214,57 @@
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="new_branch_btn">
+      <widget class="QComboBox" name="branch_cmbBox">
        <property name="sizePolicy">
-        <sizepolicy hsizetype="Minimum" vsizetype="Maximum">
+        <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="editable">
+        <bool>false</bool>
+       </property>
+       <property name="currentIndex">
+        <number>0</number>
+       </property>
+       <property name="sizeAdjustPolicy">
+        <enum>QComboBox::AdjustToContents</enum>
+       </property>
+       <property name="duplicatesEnabled">
+        <bool>true</bool>
+       </property>
+       <item>
+        <property name="text">
+         <string>main</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="new_branch_btn">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="styleSheet">
+        <string notr="true"/>
+       </property>
        <property name="text">
-        <string>New Branch</string>
+        <string/>
        </property>
       </widget>
      </item>
@@ -164,6 +283,13 @@
         </size>
        </property>
       </spacer>
+     </item>
+     <item>
+      <widget class="QLabel" name="shot_name_lbl">
+       <property name="text">
+        <string>TextLabel</string>
+       </property>
+      </widget>
      </item>
     </layout>
    </item>
@@ -187,11 +313,34 @@
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
        <property name="styleSheet">
         <string notr="true"/>
        </property>
        <property name="text">
         <string>Save as</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="version_lbl">
+       <property name="styleSheet">
+        <string notr="true">QLabel {
+    background-color: #2a2a2a;       /* dark grey background */
+    color: #f0f0f0;                  /* light text */
+    border: 1px solid #d36b23;       /* Houdini orange accent */
+    border-radius: 8px;              /* rounded pill corners */
+    padding: 4px 10px;               /* inner spacing */
+    font-weight: bold;               /* strong label look */
+}</string>
+       </property>
+       <property name="text">
+        <string>v1</string>
        </property>
       </widget>
      </item>
@@ -209,17 +358,13 @@
       </spacer>
      </item>
      <item>
-      <widget class="QPushButton" name="load_selected_btn">
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Load Selected</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <widget class="QPushButton" name="load_latest_btn">
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
        <property name="styleSheet">
         <string notr="true"/>
        </property>
@@ -229,7 +374,35 @@
       </widget>
      </item>
      <item>
+      <widget class="QPushButton" name="load_selected_btn">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="styleSheet">
+        <string notr="true"/>
+       </property>
+       <property name="text">
+        <string>Load Selected</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="load_crash_btn">
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>0</height>
+        </size>
+       </property>
        <property name="styleSheet">
         <string notr="true"/>
        </property>
@@ -241,52 +414,17 @@
     </layout>
    </item>
    <item>
-    <widget class="QTableWidget" name="tableWidget">
+    <widget class="QTreeWidget" name="version_tree">
+     <property name="sizeAdjustPolicy">
+      <enum>QAbstractScrollArea::AdjustIgnored</enum>
+     </property>
      <property name="alternatingRowColors">
       <bool>true</bool>
      </property>
-     <attribute name="horizontalHeaderStretchLastSection">
-      <bool>true</bool>
-     </attribute>
-     <attribute name="verticalHeaderStretchLastSection">
-      <bool>false</bool>
-     </attribute>
-     <row>
-      <property name="text">
-       <string>v1</string>
-      </property>
-     </row>
-     <row>
-      <property name="text">
-       <string>v2</string>
-      </property>
-     </row>
-     <row>
-      <property name="text">
-       <string>v3</string>
-      </property>
-     </row>
-     <row>
-      <property name="text">
-       <string>v4</string>
-      </property>
-     </row>
-     <column>
-      <property name="text">
-       <string>Comment</string>
-      </property>
-     </column>
-     <column>
-      <property name="text">
-       <string>Date</string>
-      </property>
-     </column>
-     <column>
-      <property name="text">
-       <string>User</string>
-      </property>
-     </column>
     </widget>
+   </item>
+   <item>
+    <widget class="QTextBrowser" name="log_browser"/>
    </item>
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">

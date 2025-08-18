@@ -99,6 +99,9 @@
             <verstretch>0</verstretch>
            </sizepolicy>
           </property>
+          <property name="sizeAdjustPolicy">
+           <enum>QComboBox::AdjustToContents</enum>
+          </property>
          </widget>
         </item>
         <item>
@@ -224,6 +227,9 @@
           <property name="editable">
            <bool>false</bool>
           </property>
+          <property name="sizeAdjustPolicy">
+           <enum>QComboBox::AdjustToContents</enum>
+          </property>
          </widget>
         </item>
         <item>
@@ -297,6 +303,9 @@
             <horstretch>0</horstretch>
             <verstretch>0</verstretch>
            </sizepolicy>
+          </property>
+          <property name="sizeAdjustPolicy">
+           <enum>QComboBox::AdjustToContents</enum>
           </property>
           <item>
            <property name="text">
@@ -414,6 +423,9 @@
             <height>0</height>
            </size>
           </property>
+          <property name="sizeAdjustPolicy">
+           <enum>QComboBox::AdjustToContents</enum>
+          </property>
          </widget>
         </item>
         <item>
@@ -527,18 +539,43 @@ QPushButton:pressed {
           <item>
            <layout class="QHBoxLayout" name="horizontalLayout_10">
             <item>
-             <widget class="QLabel" name="label_2">
+             <widget class="QLabel" name="project_size_lbl">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
               <property name="text">
                <string>Project Size:</string>
               </property>
              </widget>
             </item>
             <item>
-             <widget class="QProgressBar" name="progressBar_2">
-              <property name="value">
-               <number>24</number>
+             <widget class="QLabel" name="size_value_lbl">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="text">
+               <string>35.25GB</string>
               </property>
              </widget>
+            </item>
+            <item>
+             <spacer name="horizontalSpacer_2">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
             </item>
            </layout>
           </item>
@@ -583,7 +620,40 @@ QPushButton:pressed {
         <item>
          <widget class="QTextBrowser" name="log_txtBrowser">
           <property name="styleSheet">
-           <string notr="true"/>
+           <string notr="true">QTextEdit, QTextBrowser {
+    background-color: #1e1e1e;
+    color: #d4d4d4;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.4;
+    border: 1px solid #3c3c3c;
+    border-radius: 4px;
+    padding: 8px;
+    selection-background-color: #264f78;
+    selection-color: #ffffff;
+}
+
+QTextEdit:focus, QTextBrowser:focus {
+    border: 1px solid #007acc;
+    outline: none;
+}
+
+/* Scrollbar styling */
+QTextEdit QScrollBar:vertical, QTextBrowser QScrollBar:vertical {
+    background: #2b2b2b;
+    width: 12px;
+    border-radius: 6px;
+}
+
+QTextEdit QScrollBar::handle:vertical, QTextBrowser QScrollBar::handle:vertical {
+    background: #555555;
+    border-radius: 6px;
+    min-height: 20px;
+}
+
+QTextEdit QScrollBar::handle:vertical:hover, QTextBrowser QScrollBar::handle:vertical:hover {
+    background: #777777;
+}</string>
           </property>
          </widget>
         </item>
@@ -603,6 +673,25 @@ QPushButton:pressed {
      </item>
      <item>
       <widget class="QProgressBar" name="progressBar">
+       <property name="styleSheet">
+        <string notr="true">QProgressBar {
+    border: none;
+    border-radius: 6px;
+    background-color: #0a0a0a;
+    color: #00ff41;
+    text-align: center;
+    font-weight: bold;
+    font-family: 'Courier New', monospace;
+    min-height: 18px;
+}
+
+QProgressBar::chunk {
+    background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,
+                                stop: 0 #00ff41, stop: 0.5 #00cc33, stop: 1 #009926);
+    border-radius: 6px;
+    box-shadow: 0px 0px 8px rgba(0, 255, 65, 0.6);
+}</string>
+       </property>
        <property name="value">
         <number>24</number>
        </property>

@@ -1,5 +1,6 @@
 import sys
 import os
+import shutil
 import io
 
 import subprocess
@@ -22,7 +23,7 @@ from Dialogs import (
     SequenceDialog,
     ShotDialog,
 )
-from Utils import ProjectCreator
+from utils import ProjectCreator
 
 
 class Launcher(QtWidgets.QWidget):
@@ -53,6 +54,10 @@ class Launcher(QtWidgets.QWidget):
         self._connect_signals()
         self._refresh_ui()
 
+        self.timer = QtCore.QTimer(self)
+        self.timer.timeout.connect(self._update_usage)
+        self.timer.start(5000)
+
         self._name_validator = QRegularExpressionValidator(
             QRegularExpression("[a-zA-Z0-9_]+")
         )
@@ -76,6 +81,7 @@ class Launcher(QtWidgets.QWidget):
             "browser": "browser_treeView",
             "log_browser": "log_txtBrowser",
             "launch": "launch_houdini_btn",
+            "usage_bar": "progressBar",
         }
         for attr, name in widgets.items():
             setattr(self, attr, self.findChild(QtWidgets.QWidget, name))
@@ -84,6 +90,7 @@ class Launcher(QtWidgets.QWidget):
         self._setup_combos()
         self._setup_launch_button()
         self._setup_browser()
+        self._update_usage()
 
     def _setup_combos(self):
         self.proj_combo.setEditable(True)
@@ -234,7 +241,14 @@ class Launcher(QtWidgets.QWidget):
                 names.reverse()
                 shot_path = "/".join(names)
                 return shot_path
-                # os.environ["SHOT"] = namespace
+
+    def _update_usage(self):
+        usage = shutil.disk_usage(self.creator.root_path)
+        percentage = int(usage.used / usage.total * 100)
+
+        free_gb = usage.free / (1024**3)
+        self.usage_bar.setFormat(f"Free: {free_gb:.1f} GB  (%p%)")
+        self.usage_bar.setValue(percentage)
 
     # --------------------------
     # Populate combos
