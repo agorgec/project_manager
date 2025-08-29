@@ -19,9 +19,10 @@ Functions:
 import os
 import sys
 from PyQt6.QtWidgets import QApplication
+
 import qtmodern.styles
 import qtmodern.windows
-from Launcher import Launcher
+from launcher.launcher import Launcher
 
 
 def center_window(window):

@@ -30,7 +30,7 @@
     <family>Noto Sans Mono</family>
     <pointsize>10</pointsize>
     <italic>false</italic>
-    <bold>true</bold>
+    <bold>false</bold>
     <underline>false</underline>
     <strikeout>false</strikeout>
    </font>
@@ -42,11 +42,11 @@
    <string>Launcher</string>
   </property>
   <property name="styleSheet">
-   <string notr="true">QWidget{
-	font: 700 10pt &quot;Noto Sans Mono&quot;;
-}</string>
+   <string notr="true">font: 10pt &quot;Noto Sans Mono&quot;;
+
+</string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout_3">
+  <layout class="QVBoxLayout" name="verticalLayout_2">
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_8">
      <item>
@@ -77,7 +77,7 @@
             <family>Noto Sans Mono</family>
             <pointsize>10</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <bold>false</bold>
            </font>
           </property>
           <property name="styleSheet">
@@ -92,7 +92,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="projects_cmbBox">
+         <widget class="QComboBox" name="project_combo">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -105,7 +105,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="new_project_btn">
+         <widget class="QPushButton" name="project_btn">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -117,7 +117,7 @@
             <family>Noto Sans Mono</family>
             <pointsize>10</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <bold>false</bold>
            </font>
           </property>
           <property name="styleSheet">
@@ -189,7 +189,7 @@
         <item>
          <widget class="QLabel" name="ep_lbl">
           <property name="enabled">
-           <bool>false</bool>
+           <bool>true</bool>
           </property>
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
@@ -202,7 +202,7 @@
             <family>Noto Sans Mono</family>
             <pointsize>10</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <bold>false</bold>
            </font>
           </property>
           <property name="styleSheet">
@@ -214,7 +214,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="ep_cmbBox">
+         <widget class="QComboBox" name="episode_combo">
           <property name="enabled">
            <bool>false</bool>
           </property>
@@ -233,7 +233,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="new_ep_btn">
+         <widget class="QPushButton" name="episode_btn">
           <property name="enabled">
            <bool>false</bool>
           </property>
@@ -282,7 +282,7 @@
             <family>Noto Sans Mono</family>
             <pointsize>10</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <bold>false</bold>
            </font>
           </property>
           <property name="styleSheet">
@@ -294,7 +294,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="asset_cmbBox">
+         <widget class="QComboBox" name="asset_type_combo">
           <property name="enabled">
            <bool>true</bool>
           </property>
@@ -335,7 +335,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="new_asset_btn">
+         <widget class="QPushButton" name="asset_btn">
           <property name="enabled">
            <bool>true</bool>
           </property>
@@ -398,7 +398,7 @@
             <family>Noto Sans Mono</family>
             <pointsize>10</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <bold>false</bold>
            </font>
           </property>
           <property name="styleSheet">
@@ -410,7 +410,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="seq_cmbBox">
+         <widget class="QComboBox" name="sequence_combo">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -429,7 +429,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="new_seq_btn">
+         <widget class="QPushButton" name="sequence_btn">
           <property name="sizePolicy">
            <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
             <horstretch>0</horstretch>
@@ -452,7 +452,7 @@
          </widget>
         </item>
         <item>
-         <widget class="QPushButton" name="new_shot_btn">
+         <widget class="QPushButton" name="shot_btn">
           <property name="enabled">
            <bool>true</bool>
           </property>
@@ -480,17 +480,66 @@ QPushButton:pressed {
       </widget>
      </item>
      <item>
-      <spacer name="horizontalSpacer_5">
-       <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+      <widget class="QFrame" name="frame">
+       <property name="frameShape">
+        <enum>QFrame::StyledPanel</enum>
        </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
+       <property name="frameShadow">
+        <enum>QFrame::Raised</enum>
        </property>
-      </spacer>
+       <layout class="QHBoxLayout" name="horizontalLayout_12">
+        <item>
+         <widget class="QPushButton" name="houdini_btn">
+          <property name="enabled">
+           <bool>true</bool>
+          </property>
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="baseSize">
+           <size>
+            <width>0</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="toolTip">
+           <string>Houdini Indie Launcher</string>
+          </property>
+          <property name="text">
+           <string/>
+          </property>
+          <property name="flat">
+           <bool>false</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="horizontalSpacer_4">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeType">
+           <enum>QSizePolicy::Expanding</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
      </item>
     </layout>
    </item>
@@ -508,119 +557,107 @@ QPushButton:pressed {
     </widget>
    </item>
    <item>
-    <widget class="QFrame" name="frame">
-     <property name="styleSheet">
-      <string notr="true"/>
-     </property>
+    <widget class="QFrame" name="frame_9">
      <property name="frameShape">
       <enum>QFrame::StyledPanel</enum>
      </property>
      <property name="frameShadow">
       <enum>QFrame::Raised</enum>
      </property>
+     <layout class="QVBoxLayout" name="verticalLayout">
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout_9">
+        <item>
+         <widget class="QLabel" name="label">
+          <property name="text">
+           <string>Search...</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="lineEdit">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="horizontalSpacer_5">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QTreeView" name="task_tree">
+        <property name="styleSheet">
+         <string notr="true"/>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout_10">
+        <item>
+         <widget class="QLabel" name="proj_size_label">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="text">
+           <string>35.25GB</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="horizontalSpacer_2">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="log_browser_grp">
+     <property name="title">
+      <string>Log Browser</string>
+     </property>
+     <property name="flat">
+      <bool>false</bool>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="checked">
+      <bool>false</bool>
+     </property>
      <layout class="QHBoxLayout" name="horizontalLayout_5">
       <item>
-       <layout class="QHBoxLayout" name="horizontalLayout_12">
-        <item>
-         <layout class="QVBoxLayout" name="verticalLayout">
-          <item>
-           <widget class="QTreeView" name="browser_treeView">
-            <property name="styleSheet">
-             <string notr="true"/>
-            </property>
-            <property name="alternatingRowColors">
-             <bool>false</bool>
-            </property>
-            <property name="sortingEnabled">
-             <bool>true</bool>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_10">
-            <item>
-             <widget class="QLabel" name="project_size_lbl">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="text">
-               <string>Project Size:</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLabel" name="size_value_lbl">
-              <property name="sizePolicy">
-               <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-                <horstretch>0</horstretch>
-                <verstretch>0</verstretch>
-               </sizepolicy>
-              </property>
-              <property name="text">
-               <string>35.25GB</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <spacer name="horizontalSpacer_2">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>40</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <layout class="QVBoxLayout" name="verticalLayout_2">
-          <item>
-           <widget class="QPushButton" name="launch_houdini_btn">
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
-            </property>
-            <property name="minimumSize">
-             <size>
-              <width>32</width>
-              <height>32</height>
-             </size>
-            </property>
-            <property name="text">
-             <string/>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="verticalSpacer">
-            <property name="orientation">
-             <enum>Qt::Vertical</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>20</width>
-              <height>40</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-         </layout>
-        </item>
-        <item>
-         <widget class="QTextBrowser" name="log_txtBrowser">
-          <property name="styleSheet">
-           <string notr="true">QTextEdit, QTextBrowser {
+       <widget class="QTextBrowser" name="log_browser">
+        <property name="styleSheet">
+         <string notr="true">QTextEdit, QTextBrowser {
     background-color: #1e1e1e;
     color: #d4d4d4;
     font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
@@ -654,10 +691,8 @@ QTextEdit QScrollBar::handle:vertical, QTextBrowser QScrollBar::handle:vertical 
 QTextEdit QScrollBar::handle:vertical:hover, QTextBrowser QScrollBar::handle:vertical:hover {
     background: #777777;
 }</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
+        </property>
+       </widget>
       </item>
      </layout>
     </widget>
@@ -665,9 +700,9 @@ QTextEdit QScrollBar::handle:vertical:hover, QTextBrowser QScrollBar::handle:ver
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_11">
      <item>
-      <widget class="QLabel" name="label">
+      <widget class="QLabel" name="usage_label">
        <property name="text">
-        <string>Disk Usage @ /mnt/Projects:</string>
+        <string>Disk Usage @ PATH: </string>
        </property>
       </widget>
      </item>
