@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>300</width>
-    <height>120</height>
+    <height>160</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -19,13 +19,13 @@
   <property name="minimumSize">
    <size>
     <width>300</width>
-    <height>120</height>
+    <height>160</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
     <width>300</width>
-    <height>120</height>
+    <height>240</height>
    </size>
   </property>
   <property name="font">
@@ -41,24 +41,28 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
+    <widget class="QCheckBox" name="episodic_chBox">
+     <property name="font">
+      <font>
+       <family>Noto Sans Mono</family>
+       <pointsize>10</pointsize>
+       <italic>false</italic>
+       <bold>false</bold>
+      </font>
+     </property>
+     <property name="styleSheet">
+      <string notr="true"/>
+     </property>
+     <property name="text">
+      <string>Episodic</string>
+     </property>
+     <property name="checked">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
-     <item>
-      <widget class="QLabel" name="project_name_lbl">
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <bold>false</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Project</string>
-       </property>
-      </widget>
-     </item>
      <item>
       <widget class="QLineEdit" name="project_name_lnEdit">
        <property name="sizePolicy">
@@ -72,6 +76,9 @@
          <family>Noto Sans Mono</family>
          <pointsize>10</pointsize>
         </font>
+       </property>
+       <property name="placeholderText">
+        <string>Project Name...</string>
        </property>
       </widget>
      </item>
@@ -91,11 +98,12 @@
         <font>
          <family>Noto Sans Mono</family>
          <pointsize>10</pointsize>
-         <bold>false</bold>
+         <italic>false</italic>
+         <bold>true</bold>
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true"/>
+        <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
        </property>
        <property name="text">
         <string>Fps</string>
@@ -121,19 +129,6 @@
        </property>
        <property name="value">
         <double>24.000000000000000</double>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QRadioButton" name="episodic_radBtn">
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-        </font>
-       </property>
-       <property name="text">
-        <string>Episodic</string>
        </property>
       </widget>
      </item>

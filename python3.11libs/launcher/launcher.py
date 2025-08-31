@@ -4,23 +4,24 @@ import logging
 from PyQt6.QtWidgets import (
     QWidget,
     QLabel,
+    QLineEdit,
     QComboBox,
     QPushButton,
     QTextBrowser,
     QProgressBar,
     QTreeView,
-    QGroupBox,
+    QCheckBox,
 )
-from PyQt6.QtGui import QIcon, QStandardItemModel
 from PyQt6 import QtCore, uic
 
-from launcher.widgets import LoggerSetup, ComboSetup, TreeSetup
+from launcher.widgets import ComboSetup, TreeSetup
 from launcher.dialcontrol import DialogRunner
 from launcher.services import Services
 
 from utils.setman import SettingsManager
 from utils.domain import Job, Episode, Sequence
 from utils.projcontrol import ProjectController
+from utils.logger import LoggerSetup
 
 
 class Launcher(QWidget):
@@ -30,7 +31,6 @@ class Launcher(QWidget):
     def __init__(self, root_path):
         super().__init__()
         self.root_path = Path(root_path)
-        self.this_folder = Path(__file__).parent
 
         self.proj_settings: dict = {}
         self.episode: Episode | None = None
@@ -40,7 +40,6 @@ class Launcher(QWidget):
         self.runner = DialogRunner(self)
         self.tree_setter = TreeSetup(self)
         self.services = Services(self)
-        self.model = QStandardItemModel()
 
         self._load_ui()
         self._setup_widgets()
@@ -66,11 +65,12 @@ class Launcher(QWidget):
         self.sequence_btn: QPushButton = self.findChild(QPushButton, "sequence_btn")
         self.shot_btn: QPushButton = self.findChild(QPushButton, "shot_btn")
         self.asset_btn: QPushButton = self.findChild(QPushButton, "asset_btn")
-        self.launch_houdini: QPushButton = self.findChild(QPushButton, "houdini_btn")
+
+        self.search_bar: QLineEdit = self.findChild(QLineEdit, "search_lnEdit")
 
         self.task_tree: QTreeView = self.findChild(QTreeView, "task_tree")
 
-        self.log_browser_grp: QGroupBox = self.findChild(QGroupBox, "log_browser_grp")
+        self.debug: QCheckBox = self.findChild(QCheckBox, "debug_chBox")
         self.log_browser: QTextBrowser = self.findChild(QTextBrowser, "log_browser")
 
         self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
@@ -79,17 +79,17 @@ class Launcher(QWidget):
         self.usage_bar: QProgressBar = self.findChild(QProgressBar, "progressBar")
 
     def _setup_widgets(self):
-        LoggerSetup(self.log_browser).get_logger()
+        self.logger = LoggerSetup(self.log_browser).get_logger()
 
-        for combo in (self.project_combo, self.episode_combo, self.sequence_combo):
+        for combo in (
+            self.project_combo,
+            self.episode_combo,
+            self.sequence_combo,
+            self.asset_type_combo,
+        ):
             ComboSetup(combo).apply_defaults()
 
-        self.task_tree.setModel(self.model)
-        self.tree_setter.apply_style()
-
-        self.launch_houdini.setIcon(QIcon(str(self.UI_FOLDER / "icons/houdini.png")))
-        self.launch_houdini.setIconSize(QtCore.QSize(24, 36))
-        self.launch_houdini.setEnabled(False)
+        self.tree_setter.init_tree()
 
         self.usage_label.setText(f"Disk Usage @ {self.root_path}: ")
         self.log_browser.setVisible(False)
@@ -113,16 +113,17 @@ class Launcher(QWidget):
         self.shot_btn.clicked.connect(self.runner.show_shot_dialog)
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
 
-        self.task_tree.clicked.connect(self._enable_launch)
-        self.launch_houdini.clicked.connect(self.services.launch_houdini)
+        self.task_tree.doubleClicked.connect(self.services.launch_houdini)
 
-        self.log_browser_grp.toggled.connect(self._on_log_toggled)
+        self.debug.toggled.connect(self._on_debug_checked)
+
+        self.search_bar.textChanged.connect(self._filter_items)
 
     def _setup_timer(self):
         """Setup timer for usage updates."""
         timer = QtCore.QTimer(self)
         timer.timeout.connect(self.services.update_usage)
-        timer.start(5000)
+        timer.start(60000)
 
     # ----------------------------
     # SIGNAL HANDLERS
@@ -227,18 +228,49 @@ class Launcher(QWidget):
         self.episode_combo.setEnabled(self.is_episodic)
         self.episode_btn.setEnabled(self.is_episodic)
 
-    def _on_log_toggled(self, checked):
-        for child in self.log_browser_grp.findChildren(QWidget):
-            if child is not self.log_browser_grp:
-                child.setVisible(checked)
+    def _on_debug_checked(self, checked):
+        self.log_browser.setVisible(checked)
+        if checked:
+            self.logger.setLevel(logging.DEBUG)
+        else:
+            self.logger.setLevel(logging.INFO)
 
-    def _enable_launch(self):
-        self.launch_houdini.setDisabled(True)
-        index = self.task_tree.currentIndex()
-        if index.isValid():
-            item = self.model.itemFromIndex(index)
-            if item.text() in self.tree_setter.DEFAULT_TASKS:
-                self.launch_houdini.setDisabled(False)
+    def _filter_items(self, text):
+        text = text.strip().lower()
+        model = self.task_tree.model()
+        root = model.invisibleRootItem()
+        tree = self.task_tree
+
+        def filter_item(item, parent_matched=False):
+            # Check if current item matches
+            matched = text in item.text().lower() if text else True
+
+            # If parent matched, this item should be visible regardless of its own match
+            # If current item matches, all its children should be visible
+            show_all_children = parent_matched or matched
+
+            child_match = False
+            for i in range(item.rowCount()):
+                child = item.child(i)
+                # Pass down whether this item (parent) matched
+                if filter_item(child, show_all_children):
+                    child_match = True
+
+            index = item.index()
+            parent_index = index.parent()
+            row = item.row()
+
+            # Show item if:
+            # - Parent matched (parent_matched = True), OR
+            # - Current item matches, OR
+            # - Any child matches
+            should_show = parent_matched or matched or child_match
+            tree.setRowHidden(row, parent_index, not should_show)
+
+            return should_show
+
+        for i in range(root.rowCount()):
+            filter_item(root.child(i))
 
     @property
     def is_episodic(self) -> bool:

@@ -1,53 +1,9 @@
-from getpass import getuser
 import logging
 
 from PyQt6 import QtWidgets, QtCore
-from PyQt6.QtGui import QStandardItem, QIcon
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtGui import QStandardItem, QStandardItemModel, QIcon
 
 from utils.setman import SettingsManager
-
-
-class QTextBrowserHandler(logging.Handler, QObject):
-    """Custom logging handler that sends logs to a QTextBrowser safely."""
-
-    log_signal = pyqtSignal(str)
-
-    def __init__(self, browser):
-        logging.Handler.__init__(self)
-        QObject.__init__(self)
-        self.browser = browser
-        self.log_signal.connect(self._append_to_browser)
-
-    def emit(self, record):
-        msg = self.format(record)
-        self.log_signal.emit(msg)
-
-    def _append_to_browser(self, msg: str):
-        self.browser.append(msg)
-
-
-class LoggerSetup:
-    """Helper to configure logging for both console and QTextBrowser."""
-
-    def __init__(self, browser=None, level=logging.INFO):
-        self.logger = logging.getLogger()  # root logger
-        self.logger.setLevel(level)
-
-        # Formatter includes username
-        user = getuser()
-        formatter = logging.Formatter(
-            "%(asctime)s [%(levelname)s] [" + user + "]: %(message)s"
-        )
-
-        # QTextBrowser logging
-        if browser:
-            text_browser_handler = QTextBrowserHandler(browser)
-            text_browser_handler.setFormatter(formatter)
-            self.logger.addHandler(text_browser_handler)
-
-    def get_logger(self):
-        return self.logger
 
 
 class ComboSetup:
@@ -80,12 +36,13 @@ class TreeSetup:
 
     def __init__(self, launcher):
         self.launcher = launcher
+        self.model = QStandardItemModel()
 
     def apply_style(self):
         current = self.launcher.task_tree.styleSheet()
         extra = (
             f"QTreeView::branch:has-siblings:!adjoins-item {{\n"
-            f"border-image: url({self.launcher.UI_FOLDER}/icons/vline.svg) 0;\n"
+            f"border-image: url({self.launcher.UI_FOLDER}/icons/vline.png) 0;\n"
             f"}}\n"
             f"QTreeView::branch:has-siblings:adjoins-item {{\n"
             f"border-image: url({self.launcher.UI_FOLDER}/icons/branch-more.png) 0;\n"
@@ -134,7 +91,7 @@ class TreeSetup:
             self.dict_to_tree_items(key_item, value)
 
     def reload(self):
-        self.launcher.model.clear()
+        self.model.clear()
         if hasattr(self.launcher.proj_control, "job"):
             job_path = self.launcher.proj_control.job_path
             updated_settings = SettingsManager(job_path).load()
@@ -152,10 +109,14 @@ class TreeSetup:
             if assets:
                 tasks["assets"] = assets
 
-            self.launcher.model.setHorizontalHeaderLabels(["Task Tree"])
-            root_item = self.launcher.model.invisibleRootItem()
+            self.model.setHorizontalHeaderLabels(["Task Tree"])
+            root_item = self.model.invisibleRootItem()
 
             self.dict_to_tree_items(root_item, tasks)
 
             self.launcher.task_tree.expandAll()
             self.launcher.task_tree.sortByColumn(0, QtCore.Qt.SortOrder.AscendingOrder)
+
+    def init_tree(self):
+        self.launcher.task_tree.setModel(self.model)
+        self.apply_style()

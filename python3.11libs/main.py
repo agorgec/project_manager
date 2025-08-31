@@ -20,8 +20,6 @@ import os
 import sys
 from PyQt6.QtWidgets import QApplication
 
-import qtmodern.styles
-import qtmodern.windows
 from launcher.launcher import Launcher
 
 
@@ -59,16 +57,10 @@ def main():
 
     # Create main application window
     win = Launcher(root_path)
-
-    # Apply dark modern style
-    qtmodern.styles.dark(app)
-
-    # Wrap window with ModernWindow container
-    mw = qtmodern.windows.ModernWindow(win)
-    mw.show()
+    win.show()
 
     # Center the window on screen
-    center_window(mw)
+    center_window(win)
 
     # Start event loop
     app.exec()
