@@ -1,10 +1,38 @@
+"""
+domain.py
+
+This module defines the core domain classes used to represent projects,
+episodes, sequences, shots, and assets in a production pipeline.
+
+Classes:
+--------
+- Job: Represents a project (job) with FPS and episodic flag.
+- Episode: Represents an episode within an episodic job, containing sequences.
+- Sequence: Represents a sequence inside an episode or job, containing shots.
+- Shot: Represents a single shot with a frame range.
+- Asset: Represents a standalone asset with a frame range.
+
+These classes serve as lightweight containers for organizing and managing
+hierarchical project data. They also provide readable `__str__` and
+`__repr__` methods for debugging and logging.
+"""
+
+
 # -----------------------------------------------------------------------------
 # Domain Classes
 # -----------------------------------------------------------------------------
 class Job:
-    """Represents a job (project) with a name, FPS, and episodic flag."""
+    """Represents a project (job) with a name, frames per second, and episodic flag."""
 
     def __init__(self, name: str, fps: int, episodic: bool = False):
+        """
+        Initialize a Job.
+
+        Args:
+            name (str): The name of the job.
+            fps (int): Frames per second for the job.
+            episodic (bool): Whether this job contains episodes (default: False).
+        """
         self.name = name
         self.fps = fps
         self.episodic = episodic
@@ -20,6 +48,12 @@ class Episode:
     """Represents an episode inside an episodic job, containing sequences."""
 
     def __init__(self, name: str):
+        """
+        Initialize an Episode.
+
+        Args:
+            name (str): The name of the episode.
+        """
         self.name = name
         self.sequences: dict[str, Sequence] = {}
 
@@ -34,6 +68,12 @@ class Sequence:
     """Represents a sequence inside an episode or job, containing shots."""
 
     def __init__(self, name: str):
+        """
+        Initialize a Sequence.
+
+        Args:
+            name (str): The name of the sequence.
+        """
         self.name = name
         self.shots: dict[str, Shot] = {}
 
@@ -45,12 +85,19 @@ class Sequence:
 
 
 class Shot:
-    """Represents a shot inside a sequence with a frame range."""
+    """Represents a shot inside a sequence, defined by a frame range."""
 
     def __init__(self, name: str, frange: tuple[int, int]):
+        """
+        Initialize a Shot.
+
+        Args:
+            name (str): The name of the shot.
+            frange (tuple[int, int]): Start and end frame numbers.
+        """
         self.name = name
         self.frange = frange
-        self.leaf = True  # marks this as a leaf node
+        self.leaf = True  # marks this as a leaf node in the hierarchy
 
     def __str__(self):
         return f"Shot(name={self.name}, frange={self.frange})"
@@ -60,16 +107,27 @@ class Shot:
 
 
 class Asset:
-    """Represents a standalone asset with a frame range."""
+    """Represents a standalone asset, defined by type, name, and frame range."""
 
     def __init__(self, asset_type: str, name: str, frange: tuple[int, int]):
+        """
+        Initialize an Asset.
+
+        Args:
+            asset_type (str): The type/category of the asset (e.g., 'character').
+            name (str): The name of the asset.
+            frange (tuple[int, int]): Start and end frame numbers.
+        """
         self.type = asset_type
         self.name = name
         self.frange = frange
-        self.leaf = True  # marks this as a leaf node
+        self.leaf = True  # marks this as a leaf node in the hierarchy
 
     def __str__(self):
         return f"Asset(type={self.type}, name={self.name}, frange={self.frange})"
 
     def __repr__(self):
-        return f"<Asset type={self.type!r} name={self.name!r} frange={self.frange} leaf={self.leaf}>"
+        return (
+            f"<Asset type={self.type!r} name={self.name!r} "
+            f"frange={self.frange} leaf={self.leaf}>"
+        )

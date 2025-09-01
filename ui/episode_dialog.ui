@@ -7,19 +7,19 @@
     <x>0</x>
     <y>0</y>
     <width>300</width>
-    <height>78</height>
+    <height>90</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
     <width>300</width>
-    <height>78</height>
+    <height>90</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
     <width>300</width>
-    <height>78</height>
+    <height>90</height>
    </size>
   </property>
   <property name="font">
@@ -35,29 +35,6 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QLabel" name="episode_name_lbl">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <bold>false</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Episode</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <widget class="QLineEdit" name="episode_name_lnEdit">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
@@ -70,6 +47,9 @@
          <family>Noto Sans Mono</family>
          <pointsize>10</pointsize>
         </font>
+       </property>
+       <property name="placeholderText">
+        <string>Episode Name...</string>
        </property>
       </widget>
      </item>

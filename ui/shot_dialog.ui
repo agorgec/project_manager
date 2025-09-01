@@ -35,23 +35,6 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QLabel" name="shot_name_lbl">
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <bold>false</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Shot</string>
-       </property>
-      </widget>
-     </item>
-     <item>
       <widget class="QLineEdit" name="shot_name_lnEdit">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
@@ -64,6 +47,9 @@
          <family>Noto Sans Mono</family>
          <pointsize>10</pointsize>
         </font>
+       </property>
+       <property name="placeholderText">
+        <string>Shot Name...</string>
        </property>
       </widget>
      </item>

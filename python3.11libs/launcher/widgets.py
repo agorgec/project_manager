@@ -109,14 +109,32 @@ class TreeSetup:
             if assets:
                 tasks["assets"] = assets
 
-            self.model.setHorizontalHeaderLabels(["Task Tree"])
+            # self.model.setHorizontalHeaderLabels(["Task Tree"])
             root_item = self.model.invisibleRootItem()
 
             self.dict_to_tree_items(root_item, tasks)
 
+            self.launcher.task_tree.setHeaderHidden(True)
             self.launcher.task_tree.expandAll()
             self.launcher.task_tree.sortByColumn(0, QtCore.Qt.SortOrder.AscendingOrder)
 
     def init_tree(self):
         self.launcher.task_tree.setModel(self.model)
         self.apply_style()
+
+    def on_context_menu(self, pos):
+        index = self.launcher.task_tree.indexAt(pos)
+        if not index.isValid():
+            return  # clicked empty area
+
+        item = self.launcher.task_tree.model().itemFromIndex(index)
+
+        menu = QtWidgets.QMenu(self.launcher)
+        go_to = menu.addAction(f"Go to '{item.text()}'")
+        omit = menu.addAction(f"Omit '{item.text()}")
+
+        action = menu.exec(self.launcher.task_tree.viewport().mapToGlobal(pos))
+        if action == go_to:
+            print("Opening:", item.text())
+        elif action == omit:
+            print("Opening:", item.text())

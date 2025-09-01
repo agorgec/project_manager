@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QTreeView,
     QCheckBox,
+    QListView,
 )
 from PyQt6 import QtCore, uic
 
@@ -76,6 +77,8 @@ class Launcher(QWidget):
         self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
 
         self.usage_label: QLabel = self.findChild(QLabel, "usage_label")
+        self.episode_label: QLabel = self.findChild(QLabel, "ep_lbl")
+
         self.usage_bar: QProgressBar = self.findChild(QProgressBar, "progressBar")
 
     def _setup_widgets(self):
@@ -90,6 +93,9 @@ class Launcher(QWidget):
             ComboSetup(combo).apply_defaults()
 
         self.tree_setter.init_tree()
+        self.task_tree.setContextMenuPolicy(
+            QtCore.Qt.ContextMenuPolicy.CustomContextMenu
+        )
 
         self.usage_label.setText(f"Disk Usage @ {self.root_path}: ")
         self.log_browser.setVisible(False)
@@ -114,6 +120,9 @@ class Launcher(QWidget):
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
 
         self.task_tree.doubleClicked.connect(self.services.launch_houdini)
+        self.task_tree.customContextMenuRequested.connect(
+            self.tree_setter.on_context_menu
+        )
 
         self.debug.toggled.connect(self._on_debug_checked)
 
@@ -227,6 +236,7 @@ class Launcher(QWidget):
     def _update_episodic_ui(self):
         self.episode_combo.setEnabled(self.is_episodic)
         self.episode_btn.setEnabled(self.is_episodic)
+        self.episode_label.setEnabled(self.is_episodic)
 
     def _on_debug_checked(self, checked):
         self.log_browser.setVisible(checked)

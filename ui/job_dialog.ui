@@ -25,7 +25,7 @@
   <property name="maximumSize">
    <size>
     <width>300</width>
-    <height>240</height>
+    <height>160</height>
    </size>
   </property>
   <property name="font">
@@ -47,7 +47,7 @@
        <family>Noto Sans Mono</family>
        <pointsize>10</pointsize>
        <italic>false</italic>
-       <bold>false</bold>
+       <bold>true</bold>
       </font>
      </property>
      <property name="styleSheet">
@@ -58,6 +58,16 @@
      </property>
      <property name="checked">
       <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QFrame" name="frame">
+     <property name="frameShape">
+      <enum>QFrame::HLine</enum>
+     </property>
+     <property name="frameShadow">
+      <enum>QFrame::Raised</enum>
      </property>
     </widget>
    </item>
@@ -103,7 +113,7 @@
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>Fps</string>
@@ -126,6 +136,9 @@
          <family>Noto Sans Mono</family>
          <pointsize>10</pointsize>
         </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true"/>
        </property>
        <property name="value">
         <double>24.000000000000000</double>
