@@ -1,6 +1,7 @@
 from pathlib import Path
 from getpass import getuser
 import logging
+import shutil
 
 from utils.domain import Job, Episode, Sequence, Shot, Asset
 from utils.setman import SettingsManager
@@ -55,7 +56,8 @@ class ProjectController:
         if job is not None:
             self.job = job
             self.job_path = self.root_path / job.name
-            self.settings = SettingsManager(self.job_path)
+            self.sm = SettingsManager(self.job_path)
+            self.settings = self.sm.load()
 
             # Locate templates
             this_folder = Path(__file__).parent
@@ -63,10 +65,10 @@ class ProjectController:
 
             # Load templates
             job_template = temps / "job_template.json"
-            self.job_template = self.settings.load_json(job_template)
+            self.job_template = self.sm.load_json(job_template)
 
             component_template = temps / "component_template.json"
-            self.component_template = self.settings.load_json(component_template)
+            self.component_template = self.sm.load_json(component_template)
 
             logging.debug("Set job: %s (path=%s)", job.name, self.job_path)
 
@@ -95,7 +97,7 @@ class ProjectController:
         logging.debug("Created job paths: %s", paths)
 
         # Save job metadata in settings
-        self.settings.save(
+        self.sm.save(
             {
                 "creator": getuser(),
                 "job_name": self.job.name,
@@ -123,14 +125,18 @@ class ProjectController:
             )
             return
 
-        base_paths = [self.job_path / subdir / episode.name for subdir in self.subdirs]
-        self.fs.create_paths(base_paths)
-        logging.debug("Created episode paths: %s", base_paths)
+        resolved_paths = [
+            self.job_path / subdir / episode.name for subdir in self.subdirs
+        ]
+        self.fs.create_paths(resolved_paths)
+        logging.debug("Created episode paths: %s", resolved_paths)
 
         # Update settings
-        settings = self.settings.load()
-        settings.setdefault("episodes", {})[episode.name] = {}
-        self.settings.save(settings)
+        self.settings.setdefault("episodes", {})[episode.name] = {
+            "resolved_paths": [str(path) for path in resolved_paths],
+            "user_role": "episode",
+        }
+        self.sm.save(self.settings)
         logging.debug("Updated settings with new episode: %s", episode.name)
 
     def create_sequence(
@@ -144,32 +150,37 @@ class ProjectController:
             episode (Episode | None): The parent episode, if episodic.
         """
         if episode:
-            base_paths = [
+            resolved_paths = [
                 self.job_path / subdir / episode.name / sequence.name
                 for subdir in self.subdirs
             ]
         else:
-            base_paths = [
+            resolved_paths = [
                 self.job_path / subdir / sequence.name for subdir in self.subdirs
             ]
 
-        self.fs.create_paths(base_paths)
-        logging.debug("Created sequence paths: %s", base_paths)
+        self.fs.create_paths(resolved_paths)
+        logging.debug("Created sequence paths: %s", resolved_paths)
 
         # Update settings
-        settings = self.settings.load()
         if episode:
-            settings.setdefault("episodes", {}).setdefault(episode.name, {})[
+            self.settings.setdefault("episodes", {}).setdefault(episode.name, {})[
                 sequence.name
-            ] = {}
+            ] = {
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "sequence",
+            }
             logging.debug(
                 "Added sequence %s under episode %s", sequence.name, episode.name
             )
         else:
-            settings.setdefault("sequences", {})[sequence.name] = {}
+            self.settings.setdefault("sequences", {})[sequence.name] = {
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "sequence",
+            }
             logging.debug("Added sequence %s under job root", sequence.name)
 
-        self.settings.save(settings)
+        self.sm.save(self.settings)
 
     def create_shot(
         self, shot: Shot, sequence: Sequence, episode: Episode | None = None
@@ -205,16 +216,19 @@ class ProjectController:
         logging.debug("Created resolved shot paths: %s", resolved_paths)
 
         # Update settings
-        settings = self.settings.load()
         if episode:
-            target_dict = settings["episodes"][episode.name][sequence.name]
+            target_dict = self.settings["episodes"][episode.name][sequence.name]
         else:
-            target_dict = settings["sequences"][sequence.name]
+            target_dict = self.settings["sequences"][sequence.name]
 
-        target_dict[shot.name] = {"frange": shot.frange}
+        target_dict[shot.name] = {
+            "frange": shot.frange,
+            "resolved_paths": [str(path) for path in resolved_paths],
+            "user_role": "shot",
+        }
         target_dict[shot.name].setdefault("leaf", True)
 
-        self.settings.save(settings)
+        self.sm.save(self.settings)
         logging.debug("Updated settings with new shot: %s", shot.name)
 
     def create_asset(self, asset: Asset) -> None:
@@ -225,25 +239,28 @@ class ProjectController:
             asset (Asset): The asset to create.
         """
         # Generate asset paths
-        base_paths = [
+        resolved_paths = [
             resolved
             for base in self.asset_subdirs
             for resolved in self.fs.resolve_paths(
-                self.job_path / f"{base}/{asset.type}/{asset.name}",
+                self.job_path / f"{base}/{asset.type.lower()}/{asset.name}",
                 self.component_template,
             )
         ]
-        self.fs.create_paths(base_paths)
-        logging.debug("Created asset paths: %s", base_paths)
+        self.fs.create_paths(resolved_paths)
+        logging.debug("Created asset paths: %s", resolved_paths)
 
         # Update settings
-        settings = self.settings.load()
-        settings.setdefault("assets", {}).setdefault(asset.type, {})[asset.name] = {
-            "frange": asset.frange
+        self.settings.setdefault("assets", {}).setdefault(asset.type, {})[
+            asset.name
+        ] = {
+            "frange": asset.frange,
+            "resolved_paths": [str(path) for path in resolved_paths],
+            "user_role": "asset",
         }
-        settings["assets"][asset.type][asset.name].setdefault("leaf", True)
+        self.settings["assets"][asset.type][asset.name].setdefault("leaf", True)
 
-        self.settings.save(settings)
+        self.sm.save(self.settings)
         logging.debug(
             "Updated settings with new asset: %s (%s)", asset.name, asset.type
         )
@@ -270,3 +287,92 @@ class ProjectController:
         ]
         logging.debug("Found valid projects: %s", valid_projects)
         return valid_projects
+
+    def omit(self, component: str) -> None:
+        """
+        Remove a component from project settings and delete its associated folders.
+
+        Args:
+            component: The component key to remove.
+        """
+        logging.debug("Attempting to omit component: %s", component)
+        component_dict = ProjectController._find_by_key(self.settings, component)
+
+        if not component_dict:
+            logging.debug("Component %s not found in settings", component)
+            return
+
+        resolved_paths = component_dict[component].get("resolved_paths", [])
+        logging.debug("Resolved paths for %s: %s", component, resolved_paths)
+
+        for path_str in resolved_paths:
+            path = Path(path_str)
+
+            if path.is_dir():
+                logging.debug(
+                    "Deleting directory for component %s: %s", component, path
+                )
+                shutil.rmtree(path)
+            else:
+                logging.debug("Path does not exist or is not a directory: %s", path)
+
+            parent = path.parent
+            if parent.name == component and not any(parent.iterdir()):
+                logging.debug("Removing empty parent folder: %s", parent)
+                parent.rmdir()
+
+        if ProjectController._delete_key(self.settings, component):
+            logging.debug("Component %s removed from settings, saving...", component)
+            self.sm.save(self.settings)
+        else:
+            logging.debug("Failed to remove component %s from settings", component)
+
+    @staticmethod
+    def _delete_key(d: dict, target: str) -> bool:
+        """
+        Recursively delete a key from a nested dictionary.
+        If a parent becomes empty after deletion, remove it too (bottom-up).
+        Returns True if deletion happened, False otherwise.
+        """
+        logging.debug(
+            "Checking keys at this level: %s for target: %s", list(d.keys()), target
+        )
+
+        if target in d:
+            del d[target]
+            logging.debug("Deleted key: %s", target)
+            return True
+
+        for k in list(d.keys()):
+            v = d[k]
+            if isinstance(v, dict):
+                logging.debug("Descending into nested dictionary at key: %s", k)
+                if ProjectController._delete_key(v, target):
+                    if not v:
+                        logging.debug("Removing empty parent dict at key: %s", k)
+                        del d[k]
+                    return True
+
+        logging.debug("Target key %s not found at this level", target)
+        return False
+
+    @staticmethod
+    def _find_by_key(d: dict, key: str) -> dict | None:
+        """Find and return a dictionary that contains the given key."""
+        logging.debug(
+            "Searching for key %s in dictionary keys: %s", key, list(d.keys())
+        )
+
+        if key in d:
+            logging.debug("Found key %s in current dictionary", key)
+            return d
+
+        for k, v in d.items():
+            if isinstance(v, dict):
+                logging.debug("Descending into nested dictionary at key: %s", k)
+                result = ProjectController._find_by_key(v, key)
+                if result:
+                    return result
+
+        logging.debug("Key %s not found in this branch", key)
+        return None

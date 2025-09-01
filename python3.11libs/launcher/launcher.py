@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QTreeView,
     QCheckBox,
-    QListView,
+    QMenu,
 )
 from PyQt6 import QtCore, uic
 
@@ -33,7 +33,6 @@ class Launcher(QWidget):
         super().__init__()
         self.root_path = Path(root_path)
 
-        self.proj_settings: dict = {}
         self.episode: Episode | None = None
         self.sequence: Sequence | None = None
 
@@ -67,17 +66,17 @@ class Launcher(QWidget):
         self.shot_btn: QPushButton = self.findChild(QPushButton, "shot_btn")
         self.asset_btn: QPushButton = self.findChild(QPushButton, "asset_btn")
 
+        self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
+        self.usage_label: QLabel = self.findChild(QLabel, "usage_label")
+        self.episode_label: QLabel = self.findChild(QLabel, "ep_lbl")
+
         self.search_bar: QLineEdit = self.findChild(QLineEdit, "search_lnEdit")
 
         self.task_tree: QTreeView = self.findChild(QTreeView, "task_tree")
 
         self.debug: QCheckBox = self.findChild(QCheckBox, "debug_chBox")
+
         self.log_browser: QTextBrowser = self.findChild(QTextBrowser, "log_browser")
-
-        self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
-
-        self.usage_label: QLabel = self.findChild(QLabel, "usage_label")
-        self.episode_label: QLabel = self.findChild(QLabel, "ep_lbl")
 
         self.usage_bar: QProgressBar = self.findChild(QProgressBar, "progressBar")
 
@@ -120,9 +119,7 @@ class Launcher(QWidget):
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
 
         self.task_tree.doubleClicked.connect(self.services.launch_houdini)
-        self.task_tree.customContextMenuRequested.connect(
-            self.tree_setter.on_context_menu
-        )
+        self.task_tree.customContextMenuRequested.connect(self._on_context_menu)
 
         self.debug.toggled.connect(self._on_debug_checked)
 
@@ -147,30 +144,55 @@ class Launcher(QWidget):
         self._set_job()
         self.tree_setter.reload()
 
-    def _populate_episodes(self) -> None:
-        self.episode_combo.clear()
-        if self.is_episodic:
-            episodes = list(self.proj_settings.get("episodes", {}).keys())
-            if episodes:
-                label = f"episodes: {str(episodes)} for the project: {self.proj_control.job.name}"
-                ComboSetup(self.episode_combo).populate_combo(episodes, label)
-                self._set_episode()
+    def _populate_combo(self, section: str, combo, parent: str | None = None) -> None:
+        """
+        Populate a QComboBox with items from project settings.
 
-    def _populate_sequences(self) -> None:
-        self.sequence_combo.clear()
-        if self.episode:
-            sequences = list(
-                self.proj_settings.get("episodes", {}).get(self.episode.name, {}).keys()
+        Args:
+            section: The section to fetch (e.g., "episodes", "sequences").
+            combo: The QComboBox to populate.
+            parent: Optional parent key (e.g., current episode).
+        """
+        combo.clear()
+
+        # Select source dict depending on parent
+        if parent:
+            items = list(
+                self.proj_control.settings.get("episodes", {}).get(parent, {}).keys()
             )
         else:
-            sequences = list(self.proj_settings.get("sequences", {}).keys())
-        if sequences:
-            if self.is_episodic:
-                label = f"sequences: {str(sequences)} for the episode: {self.episode}"
-            else:
-                label = f"sequences: {str(sequences)} for the project: {self.proj_control.job.name}"
-            ComboSetup(self.sequence_combo).populate_combo(sequences, label)
+            items = list(self.proj_control.settings.get(section, {}).keys())
+
+        # Filter out internal keys
+        items = [item for item in items if item not in ("resolved_paths", "user_role")]
+
+        if not items:
+            return
+
+        # Build label
+        if section == "episodes":
+            label = f"episodes: {items} for the project: {self.proj_control.job.name}"
+        elif section == "sequences" and self.is_episodic and parent:
+            label = f"sequences: {items} for the episode: {parent}"
+        else:
+            label = f"sequences: {items} for the project: {self.proj_control.job.name}"
+
+        # Populate
+        ComboSetup(combo).populate_combo(items, label)
+
+        # Special case: auto-set first episode
+        if section == "episodes":
+            self._set_episode()
+        else:
             self._set_sequence()
+
+    def _populate_episodes(self) -> None:
+        if self.is_episodic:
+            self._populate_combo("episodes", self.episode_combo)
+
+    def _populate_sequences(self) -> None:
+        parent = self.episode.name if self.episode else None
+        self._populate_combo("sequences", self.sequence_combo, parent=parent)
 
     def on_project_changed(self):
         self._set_job()
@@ -199,17 +221,16 @@ class Launcher(QWidget):
         logging.debug("Setting job for project: %s (path: %s)", project_name, job_path)
 
         try:
-            settings = SettingsManager(job_path).load()
-            logging.debug("Loaded settings: %s", settings)
+            self.proj_control.settings = SettingsManager(job_path).load()
+            logging.debug("Loaded settings: %s", self.proj_control.settings)
 
-            fps = settings.get("fps")
-            episodic = settings.get("episodic")
+            fps = self.proj_control.settings.get("fps")
+            episodic = self.proj_control.settings.get("episodic")
             logging.debug("Parsed settings -> fps: %s, episodic: %s", fps, episodic)
 
             job = Job(project_name, fps, episodic)
             logging.debug("Created Job instance: %s", job)
 
-            self.proj_settings = settings
             self.proj_control.set_job(job)
             logging.debug("Job successfully set in proj_control.")
 
@@ -282,6 +303,37 @@ class Launcher(QWidget):
         for i in range(root.rowCount()):
             filter_item(root.child(i))
 
+    def _on_context_menu(self, pos):
+        index = self.task_tree.indexAt(pos)
+        if not index.isValid():
+            return  # clicked empty area
+
+        item = self.task_tree.model().itemFromIndex(index)
+        menu = QMenu(self)
+
+        # Always add "Go to"
+        go_to = menu.addAction(f"Go to '{item.text()}'")
+
+        # Conditional "Omit" action
+        omit = None
+        if item.data(QtCore.Qt.ItemDataRole.UserRole) in (
+            "episode",
+            "sequence",
+            "shot",
+            "asset",
+        ):
+            menu.addSeparator()
+            omit = menu.addAction(f"Omit '{item.text()}'")
+
+        # Execute context menu
+        action = menu.exec(self.task_tree.viewport().mapToGlobal(pos))
+        if action == go_to:
+            print("Opening:", item.text())
+        elif omit and action == omit:
+            self.proj_control.omit(item.text())
+            self._populate_episodes()
+            self.tree_setter.reload()
+
     @property
     def is_episodic(self) -> bool:
-        return bool(self.proj_settings.get("episodic", False))
+        return bool(self.proj_control.settings.get("episodic", False))

@@ -66,29 +66,51 @@ class TreeSetup:
     def dict_to_tree_items(self, parent_item, data: dict):
         """
         Recursively add dictionary data to a QStandardItemModel tree.
+
+        Rules:
+            - "leaf" key → create default tasks under parent.
+            - "user_role" key → assigns role to the current node.
+            - Metadata keys ("resolved_paths", "user_role") are skipped as children.
+            - Root folder keys ("episodes", "sequences", "assets") are capitalized.
         """
         if not isinstance(data, dict):
             return
 
-        # Handle leaf case once, outside loop
+        # Handle leaf nodes
         if "leaf" in data:
-            icon_path = self.launcher.UI_FOLDER / "icons/task.svg"
-            task_icon = QIcon(str(icon_path))
-            tasks = [QStandardItem(task) for task in self.DEFAULT_TASKS]
-            for task in tasks:
-                task.setIcon(task_icon)
-                task.setEditable(False)
-            parent_item.appendRows(tasks)
+            self._add_leaf_tasks(parent_item)
             return
 
-        # Normal dict case
         for key, value in data.items():
-            if key in ("episodes", "sequences", "assets"):
-                key = key.capitalize()
-            key_item = QStandardItem(str(key))
+            if key in ("resolved_paths", "user_role"):
+                continue  # skip metadata
+
+            display_key = (
+                key.capitalize() if key in ("episodes", "sequences", "assets") else key
+            )
+            key_item = QStandardItem(str(display_key))
+
+            # Assign role: prefer child's explicit user_role, else inherit from parent
+            user_role = value.get("user_role") if isinstance(value, dict) else None
+            if user_role:
+                key_item.setData(user_role, QtCore.Qt.ItemDataRole.UserRole)
+
             key_item.setEditable(False)
             parent_item.appendRow(key_item)
+
             self.dict_to_tree_items(key_item, value)
+
+    def _add_leaf_tasks(self, parent_item):
+        """Helper to add default tasks as children with icons and role."""
+        icon_path = self.launcher.UI_FOLDER / "icons/task.svg"
+        task_icon = QIcon(str(icon_path))
+
+        for task_name in self.DEFAULT_TASKS:
+            task_item = QStandardItem(task_name)
+            task_item.setIcon(task_icon)
+            task_item.setEditable(False)
+            task_item.setData("task", QtCore.Qt.ItemDataRole.UserRole)
+            parent_item.appendRow(task_item)
 
     def reload(self):
         self.model.clear()
@@ -121,20 +143,3 @@ class TreeSetup:
     def init_tree(self):
         self.launcher.task_tree.setModel(self.model)
         self.apply_style()
-
-    def on_context_menu(self, pos):
-        index = self.launcher.task_tree.indexAt(pos)
-        if not index.isValid():
-            return  # clicked empty area
-
-        item = self.launcher.task_tree.model().itemFromIndex(index)
-
-        menu = QtWidgets.QMenu(self.launcher)
-        go_to = menu.addAction(f"Go to '{item.text()}'")
-        omit = menu.addAction(f"Omit '{item.text()}")
-
-        action = menu.exec(self.launcher.task_tree.viewport().mapToGlobal(pos))
-        if action == go_to:
-            print("Opening:", item.text())
-        elif action == omit:
-            print("Opening:", item.text())
