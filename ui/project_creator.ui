@@ -53,7 +53,7 @@
 /* === Labels === */
 QLabel {
     color: #e6e9ef;
-    font: 700 10pt &quot;Noto Sans Mono&quot;;
+    font-weight: bold;
     border: none;
     padding: 2px;
 }
@@ -83,19 +83,14 @@ QComboBox:pressed {
     border: 1px solid #ff7a1f;
 }
 
-QComboBox::down-arrow {
-    image: url(ui/icons/combo.svg);
-    width: 10px;
-    height: 10px;
-}
-
 QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: center right;
+	border-top-right-radius: 4px;
+	border-bottom-right-radius: 4px;
+	background-color: rgb(40, 40, 40);   
     border: none;
-    background: transparent;
     width: 20px;
-    margin-right: 4px;
 }
 
 QComboBox QAbstractItemView {
@@ -164,6 +159,7 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
     color: #444444;
     background-color: #444444;
     max-height: 1px;
+
 }
 
 
@@ -172,10 +168,12 @@ QLineEdit {
     background-color: #2e2e2e;
     color: #e6e9ef;
     border: 1px solid #444444;
+	border-color: rgb(29, 29, 29);
     border-radius: 4px;
     padding: 4px 8px;
     selection-background-color: #ff7a1f; /* Houdini orange text selection */
     selection-color: black;
+	min-height: 22px;
 }
 
 QLineEdit:hover {
@@ -252,18 +250,6 @@ QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
     background-color: #3a3a3a;
 }
 
-/* Arrows (you can replace with SVGs if you prefer) */
-QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
-    image: url(ui/icons/arrow-up.svg);
-    width: 12px;
-    height: 12px;
-}
-QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
-    image: url(ui/icons/arrow-down.svg);
-    width: 12px;
-    height: 12px;
-}
-
 /* Disabled state */
 QSpinBox:disabled, QDoubleSpinBox:disabled {
     background-color: #2b2b2b;
@@ -324,7 +310,9 @@ QMenu::item:selected { /* hover */
     background-color: #ff7a1f; /* Houdini orange */
     color: black;
     border-radius: 3px;
-}</string>
+}
+
+</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_3">
    <item>
@@ -336,6 +324,11 @@ QMenu::item:selected { /* hover */
          <horstretch>0</horstretch>
          <verstretch>0</verstretch>
         </sizepolicy>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QFrame{
+	border-color: rgb(29, 29, 29);
+}</string>
        </property>
        <property name="frameShape">
         <enum>QFrame::StyledPanel</enum>
@@ -462,6 +455,11 @@ QMenu::item:selected { /* hover */
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
+       <property name="styleSheet">
+        <string notr="true">QFrame{
+	border-color: rgb(29, 29, 29);
+}</string>
+       </property>
        <property name="frameShape">
         <enum>QFrame::StyledPanel</enum>
        </property>
@@ -544,6 +542,11 @@ QMenu::item:selected { /* hover */
          <horstretch>0</horstretch>
          <verstretch>0</verstretch>
         </sizepolicy>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QFrame{
+	border-color: rgb(29, 29, 29);
+}</string>
        </property>
        <property name="frameShape">
         <enum>QFrame::StyledPanel</enum>
@@ -678,6 +681,11 @@ QMenu::item:selected { /* hover */
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
+       <property name="styleSheet">
+        <string notr="true">QFrame{
+	border-color: rgb(29, 29, 29);
+}</string>
+       </property>
        <property name="frameShape">
         <enum>QFrame::StyledPanel</enum>
        </property>
@@ -741,16 +749,6 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="text">
            <string>New Sequence</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QFrame" name="frame_3">
-          <property name="frameShape">
-           <enum>QFrame::VLine</enum>
-          </property>
-          <property name="frameShadow">
-           <enum>QFrame::Raised</enum>
           </property>
          </widget>
         </item>
@@ -819,7 +817,7 @@ QMenu::item:selected { /* hover */
          <property name="minimumSize">
           <size>
            <width>120</width>
-           <height>0</height>
+           <height>32</height>
           </size>
          </property>
          <property name="styleSheet">

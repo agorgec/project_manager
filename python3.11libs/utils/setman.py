@@ -102,7 +102,7 @@ class SettingsManager:
         try:
             with open(self.settings_path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=4)  # Pretty-print JSON
-            logging.info("Settings saved to %s", self.settings_path)
+            logging.debug("Settings saved to %s", self.settings_path)
 
         # Handle permission issues separately
         except PermissionError:

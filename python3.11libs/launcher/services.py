@@ -11,6 +11,8 @@ import shutil
 import os
 import subprocess
 
+from PyQt6 import QtCore
+
 
 class Services:
     """
@@ -18,15 +20,18 @@ class Services:
     - Monitoring disk/project usage.
     - Managing namespace paths from the task tree.
     - Launching Houdini with proper environment variables.
+    - Opening paths in a file manager.
     """
 
     def __init__(self, launcher):
         self.launcher = launcher
         logging.debug("Services initialized with launcher: %s", launcher)
 
+    # ---------------------- Disk / Project Usage ---------------------- #
+
     def update_usage(self):
         """Update disk usage and current project size in the UI."""
-        logging.debug("Updating disk and project usage")
+        logging.debug("Updating disk and project usage...")
         self._calc_available_space()
         self._calc_proj_usage()
 
@@ -45,12 +50,14 @@ class Services:
             percentage,
         )
 
+        # Update progress bar format and value
         self.launcher.usage_bar.setFormat(f"Free: {free_gb:.1f} GB  (%p%)")
         self.launcher.usage_bar.setValue(percentage)
 
     def _calc_proj_usage(self):
         """Calculate current project folder size and update the UI label."""
         self.launcher.proj_size_label.clear()
+
         if hasattr(self.launcher.proj_control, "job"):
             job_path = self.launcher.proj_control.job_path
             logging.debug("Calculating project usage for %s", job_path)
@@ -64,6 +71,8 @@ class Services:
             self.launcher.proj_size_label.setText(text)
         else:
             logging.debug("No job found in proj_control, skipping project usage calc")
+
+    # ---------------------- Namespace Helpers ---------------------- #
 
     def namespace_from_browser(self):
         """Build a namespace path from the selected item in the task tree."""
@@ -82,19 +91,26 @@ class Services:
         logging.debug("No valid task selected in task tree")
         return None
 
+    # ---------------------- Houdini Launcher ---------------------- #
+
     def launch_houdini(self):
         """Launch Houdini with project and shot environment variables set."""
         logging.debug("Launching Houdini...")
 
         index = self.launcher.task_tree.currentIndex()
-        if index.isValid():
-            item = self.launcher.tree_setter.model.itemFromIndex(index)
-            logging.debug("Selected item for Houdini launch: %s", item.text())
+        if not index.isValid():
+            logging.debug("No valid index selected, skipping Houdini launch")
+            return
 
-            if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
-                project_path = str(self.launcher.proj_control.job_path)
-                shot_path = str(self.namespace_from_browser())
+        item = self.launcher.tree_setter.model.itemFromIndex(index)
+        logging.debug("Selected item for Houdini launch: %s", item.text())
 
+        if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
+            project_path = str(self.launcher.proj_control.job_path)
+            shot_path = self.namespace_from_browser()
+
+            if shot_path:
+                # Prepare environment variables
                 os.environ["PROJECT_PATH"] = project_path
                 os.environ["SHOT_PATH"] = f"{project_path}/{shot_path}/{item.text()}"
                 os.environ["SHOT"] = "_".join(shot_path.split("/")[1:])
@@ -106,16 +122,56 @@ class Services:
                     os.environ["SHOT"],
                 )
 
+                # Launch Houdini in new terminal session
                 subprocess.Popen(
                     ["gnome-terminal", "--", "bash", "-c", "houdini; exec bash"]
                 )
                 logging.debug("Houdini launched in new gnome-terminal")
-            else:
-                logging.debug(
-                    "Selected item is not a valid DEFAULT_TASK, skipping launch"
-                )
         else:
-            logging.debug("No valid index selected, skipping Houdini launch")
+            logging.debug("Selected item is not a valid DEFAULT_TASK, skipping launch")
+
+    # ---------------------- File Manager ---------------------- #
+
+    def open_in_file_manager(self):
+        """Open the selected tree item in a system file manager."""
+        logging.debug("Opening selected path in file manager...")
+
+        index = self.launcher.task_tree.currentIndex()
+        if not index.isValid():
+            logging.debug("No valid index selected in task tree")
+            return
+
+        item = self.launcher.tree_setter.model.itemFromIndex(index)
+        logging.debug("Selected tree item: %s", item.text())
+
+        # Handle assets differently (store lowercase name)
+        if item.data(QtCore.Qt.ItemDataRole.UserRole) == "asset_type":
+            item_text = item.text().lower()
+        else:
+            item_text = item.text()
+
+        project_path = self.launcher.proj_control.job_path
+        names = Services._build_namespace(item)
+
+        if names:
+            names.reverse()
+            target_path = "/".join(names)
+            go_to = project_path / target_path / item_text
+        else:
+            go_to = project_path / item_text.lower()
+
+        path = str(Path(go_to).expanduser().resolve())
+        logging.debug("Resolved path to open: %s", path)
+
+        # Try common Linux file managers, fallback to xdg-open
+        for fm in ("nautilus", "dolphin", "thunar", "nemo", "pcmanfm"):
+            if shutil.which(fm):
+                logging.debug("Opening with file manager: %s", fm)
+                subprocess.Popen([fm, path])
+                return
+
+        logging.debug("No specific file manager found, using xdg-open fallback")
+        subprocess.Popen(["xdg-open", path])
 
     # ---------------------- Static Utilities ---------------------- #
 
@@ -126,11 +182,16 @@ class Services:
         parent = item.parent()
 
         if parent is not None:
-            text = parent.text()
+            if parent.data(QtCore.Qt.ItemDataRole.UserRole) == "asset_type":
+                text = parent.text().lower()
+            else:
+                text = parent.text()
+
             if text in ["Episodes", "Sequences", "Assets"]:
                 text = text.lower()
-            names.append(text)
+
             logging.debug("Namespace segment added: %s", text)
+            names.append(text)
             names.extend(Services._build_namespace(parent))
 
         return names
@@ -147,6 +208,7 @@ class Services:
     def format_size(size_bytes: int) -> str:
         """Convert file size in bytes into a human-readable string."""
         if size_bytes == 0:
+            logging.debug("Formatting size: 0 B")
             return "0 B"
 
         units = ["B", "KB", "MB", "GB", "TB", "PB"]

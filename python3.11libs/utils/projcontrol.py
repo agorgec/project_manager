@@ -251,9 +251,9 @@ class ProjectController:
         logging.debug("Created asset paths: %s", resolved_paths)
 
         # Update settings
-        self.settings.setdefault("assets", {}).setdefault(asset.type, {})[
-            asset.name
-        ] = {
+        self.settings.setdefault("assets", {}).setdefault(
+            asset.type, {"user_role": "asset_type"}
+        )[asset.name] = {
             "frange": asset.frange,
             "resolved_paths": [str(path) for path in resolved_paths],
             "user_role": "asset",
@@ -348,7 +348,7 @@ class ProjectController:
             if isinstance(v, dict):
                 logging.debug("Descending into nested dictionary at key: %s", k)
                 if ProjectController._delete_key(v, target):
-                    if not v:
+                    if not v or (len(v.keys()) == 1 and "user_role" in v.keys()):
                         logging.debug("Removing empty parent dict at key: %s", k)
                         del d[k]
                     return True
