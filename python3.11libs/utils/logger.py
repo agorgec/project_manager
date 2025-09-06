@@ -1,7 +1,7 @@
 """
 logger_setup.py
 
-This module provides a custom logging setup designed for PyQt applications.
+This module provides a custom logging setup designed for PySide6 applications.
 It includes a handler (`QTextBrowserHandler`) that safely redirects log
 messages to a QTextBrowser widget in the GUI, as well as a helper class
 (`LoggerSetup`) to configure both console and GUI logging.
@@ -11,10 +11,10 @@ Features:
 - Redirect Python `logging` output into a QTextBrowser widget.
 - Automatically include the current system username in log messages.
 - Configurable log levels (default: INFO).
-- Easy integration into PyQt applications.
+- Easy integration into PySide6 applications.
 
 Example:
-    from PyQt6.QtWidgets import QTextBrowser
+    from PySide6.QtWidgets import QTextBrowser
     from logger_setup import LoggerSetup
 
     browser = QTextBrowser()
@@ -26,49 +26,27 @@ Example:
 
 import logging
 from getpass import getuser
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
+from PySide6 import QtCore
 
 
-class QTextBrowserHandler(logging.Handler, QObject):
-    """
-    Custom logging handler that emits log messages as signals,
-    which are then appended to a QTextBrowser widget in a thread-safe way.
-    """
+class LogEmitter(QObject):
+    log_signal = Signal(str)
 
-    # Signal that carries the log message string
-    log_signal = pyqtSignal(str)
 
+class QTextBrowserHandler(logging.Handler):
     def __init__(self, browser):
-        """
-        Initialize the handler.
-
-        Args:
-            browser (QTextBrowser): The QTextBrowser widget to display logs in.
-        """
-        logging.Handler.__init__(self)
-        QObject.__init__(self)
-
+        super().__init__()
         self.browser = browser
-        # Connect log signal to the append method
-        self.log_signal.connect(self._append_to_browser)
+        self.emitter = LogEmitter()
+        self.emitter.log_signal.connect(self._append_to_browser)
 
-    def emit(self, record):
-        """
-        Format and send the log record to the QTextBrowser.
-
-        Args:
-            record (logging.LogRecord): The log record to emit.
-        """
+    def emit(self, record: logging.LogRecord):
         msg = self.format(record)
-        self.log_signal.emit(msg)
+        self.emitter.log_signal.emit(msg)
 
+    @QtCore.Slot(str)
     def _append_to_browser(self, msg: str):
-        """
-        Append a log message to the QTextBrowser.
-
-        Args:
-            msg (str): The formatted log message.
-        """
         self.browser.append(msg)
 
 

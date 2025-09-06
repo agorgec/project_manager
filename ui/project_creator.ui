@@ -935,16 +935,7 @@ QTreeView {
      <item>
       <widget class="QTextBrowser" name="log_browser">
        <property name="styleSheet">
-        <string notr="true">/* ===== Log Browser (QTextEdit/QPlainTextEdit) ===== */
-QTextEdit, QPlainTextEdit {
-    background-color: #181825;   /* Mantle */
-    color: #a6e3a1;              /* Green logs */
-    border: 1px solid #313244;
-    border-radius: 3px;
-    padding: 6px;
-    font-family: &quot;Consolas&quot;, &quot;Fira Code&quot;, monospace;
-    font-size: 12px;
-}</string>
+        <string notr="true"/>
        </property>
       </widget>
      </item>

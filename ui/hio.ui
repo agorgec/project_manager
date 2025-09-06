@@ -6,21 +6,22 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1331</width>
-    <height>799</height>
+    <width>1200</width>
+    <height>700</height>
    </rect>
   </property>
   <property name="minimumSize">
    <size>
-    <width>900</width>
-    <height>600</height>
+    <width>1200</width>
+    <height>700</height>
    </size>
   </property>
   <property name="font">
    <font>
-    <family>Segoe UI</family>
+    <family>Noto Sans Mono</family>
     <pointsize>10</pointsize>
-    <bold>true</bold>
+    <italic>false</italic>
+    <bold>false</bold>
    </font>
   </property>
   <property name="windowTitle">
@@ -31,7 +32,7 @@
 QDialog {
     background-color: #2b2b2b;
     color: #e0e0e0;
-    font-family: &quot;Segoe UI&quot;, &quot;Roboto&quot;, &quot;Consolas&quot;, sans-serif;
+	font: 10pt &quot;Noto Sans Mono&quot;;
     font-size: 10pt;
     border: 1px solid #3a3a3a;
     border-radius: 6px;
@@ -40,6 +41,7 @@ QDialog {
 /* === Labels === */
 QLabel {
     color: #f0f0f0;
+	font-weight: bold
 }
 
 /* === ComboBoxes === */
@@ -134,6 +136,7 @@ QTableCornerButton::section {
 QCheckBox {
     spacing: 5px;
     color: #e0e0e0;
+	font-weight: bold;
 }
 QCheckBox::indicator {
     width: 14px;
@@ -152,14 +155,23 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
     background-color: #444444;
     max-height: 1px;
 }
-
+/* ===== Log Browser (QTextEdit/QPlainTextEdit) ===== */
+QTextEdit, QPlainTextEdit {
+    background-color: #181825;   /* Mantle */
+    color: #a6e3a1;              /* Green logs */
+    border: 1px solid #313244;
+    border-radius: 3px;
+    padding: 6px;
+    font-family: &quot;Consolas&quot;, &quot;Fira Code&quot;, monospace;
+    font-size: 12px;
+}
 </string>
   </property>
-  <layout class="QVBoxLayout" name="verticalLayout">
+  <layout class="QVBoxLayout" name="verticalLayout_2">
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_3">
      <item>
-      <widget class="QComboBox" name="component_cmbBox">
+      <widget class="QComboBox" name="comp_cmbBox">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
@@ -231,7 +243,7 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
         <bool>false</bool>
        </property>
        <property name="currentIndex">
-        <number>0</number>
+        <number>-1</number>
        </property>
        <property name="sizeAdjustPolicy">
         <enum>QComboBox::AdjustToContents</enum>
@@ -239,11 +251,6 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
        <property name="duplicatesEnabled">
         <bool>true</bool>
        </property>
-       <item>
-        <property name="text">
-         <string>main</string>
-        </property>
-       </item>
       </widget>
      </item>
      <item>
@@ -358,7 +365,7 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
       </spacer>
      </item>
      <item>
-      <widget class="QPushButton" name="load_latest_btn">
+      <widget class="QPushButton" name="latest_btn">
        <property name="minimumSize">
         <size>
          <width>0</width>
@@ -374,7 +381,7 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="load_selected_btn">
+      <widget class="QPushButton" name="selected_btn">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
@@ -414,17 +421,46 @@ QFrame[frameShape=&quot;4&quot;] { /* HLine */
     </layout>
    </item>
    <item>
-    <widget class="QTreeWidget" name="version_tree">
-     <property name="sizeAdjustPolicy">
-      <enum>QAbstractScrollArea::AdjustIgnored</enum>
-     </property>
-     <property name="alternatingRowColors">
-      <bool>true</bool>
-     </property>
-    </widget>
+    <layout class="QHBoxLayout" name="horizontalLayout_4">
+     <item>
+      <widget class="QTreeWidget" name="task_tree">
+       <column>
+        <property name="text">
+         <string notr="true">1</string>
+        </property>
+       </column>
+      </widget>
+     </item>
+     <item>
+      <widget class="QTreeWidget" name="version_tree">
+       <property name="sizeAdjustPolicy">
+        <enum>QAbstractScrollArea::AdjustIgnored</enum>
+       </property>
+       <property name="alternatingRowColors">
+        <bool>true</bool>
+       </property>
+       <column>
+        <property name="text">
+         <string notr="true">1</string>
+        </property>
+       </column>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
-    <widget class="QTextBrowser" name="log_browser"/>
+    <layout class="QVBoxLayout" name="verticalLayout">
+     <item>
+      <widget class="QCheckBox" name="debug_chBox">
+       <property name="text">
+        <string>Debug</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QTextBrowser" name="log_browser"/>
+     </item>
+    </layout>
    </item>
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_2">

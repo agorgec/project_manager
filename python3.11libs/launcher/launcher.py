@@ -75,13 +75,13 @@ class Launcher(QWidget):
         self.tree_setter = TreeSetup(self)
         self.services = Services(self)
 
-        logging.debug("Launcher initialized with root path: %s", self.root_path)
-
         self._load_ui()
         self._setup_widgets()
         self._initial_load()
         self._connect_signals()
         self._setup_timer()
+
+        logging.debug("Launcher initialized with root path: %s", self.root_path)
 
     # ------------------------------------------
     # Initialization Methods
