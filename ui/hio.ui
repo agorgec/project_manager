@@ -181,7 +181,7 @@ QTextEdit, QPlainTextEdit {
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout_3">
      <item>
-      <widget class="QComboBox" name="comp_cmbBox">
+      <widget class="QComboBox" name="comp_combo">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
@@ -236,7 +236,7 @@ QTextEdit, QPlainTextEdit {
       </widget>
      </item>
      <item>
-      <widget class="QComboBox" name="branch_cmbBox">
+      <widget class="QComboBox" name="branch_combo">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
          <horstretch>0</horstretch>
@@ -264,7 +264,7 @@ QTextEdit, QPlainTextEdit {
       </widget>
      </item>
      <item>
-      <widget class="QPushButton" name="new_branch_btn">
+      <widget class="QPushButton" name="branch_btn">
        <property name="sizePolicy">
         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
          <horstretch>0</horstretch>
@@ -302,7 +302,7 @@ QTextEdit, QPlainTextEdit {
       </spacer>
      </item>
      <item>
-      <widget class="QLabel" name="shot_name_lbl">
+      <widget class="QLabel" name="shot_lbl">
        <property name="text">
         <string>TextLabel</string>
        </property>
@@ -461,7 +461,7 @@ QTextEdit, QPlainTextEdit {
    <item>
     <layout class="QVBoxLayout" name="verticalLayout">
      <item>
-      <widget class="QCheckBox" name="debug_chBox">
+      <widget class="QCheckBox" name="debug">
        <property name="text">
         <string>Debug</string>
        </property>
@@ -488,7 +488,7 @@ QTextEdit, QPlainTextEdit {
       </spacer>
      </item>
      <item>
-      <widget class="QCheckBox" name="mode_chBox">
+      <widget class="QCheckBox" name="mode">
        <property name="text">
         <string>Manual Mode</string>
        </property>
