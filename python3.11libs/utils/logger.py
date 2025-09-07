@@ -25,9 +25,9 @@ Example:
 """
 
 import logging
+import weakref
 from getpass import getuser
-from PySide6.QtCore import QObject, Signal
-from PySide6 import QtCore
+from PySide6.QtCore import QObject, Signal, Slot
 
 
 class LogEmitter(QObject):
@@ -35,19 +35,33 @@ class LogEmitter(QObject):
 
 
 class QTextBrowserHandler(logging.Handler):
+    """Logging handler that safely sends log messages to a QTextBrowser."""
+
     def __init__(self, browser):
         super().__init__()
-        self.browser = browser
+        self._browser_ref = weakref.ref(
+            browser
+        )  # weak reference avoids dangling pointer
         self.emitter = LogEmitter()
         self.emitter.log_signal.connect(self._append_to_browser)
+
+        # Clear reference when browser is destroyed
+        browser.destroyed.connect(self._on_browser_deleted)
 
     def emit(self, record: logging.LogRecord):
         msg = self.format(record)
         self.emitter.log_signal.emit(msg)
 
-    @QtCore.Slot(str)
+    @Slot()
+    def _on_browser_deleted(self):
+        """Called when the QTextBrowser is deleted."""
+        self._browser_ref = lambda: None  # replace with no-op ref
+
+    @Slot(str)
     def _append_to_browser(self, msg: str):
-        self.browser.append(msg)
+        browser = self._browser_ref()
+        if browser is not None:  # still alive
+            browser.append(msg)
 
 
 class LoggerSetup:
@@ -73,14 +87,10 @@ class LoggerSetup:
             "%(asctime)s [%(levelname)s] [" + user + "]: %(message)s"
         )
 
-        # Add QTextBrowser handler if a browser widget is provided
         if browser:
             text_browser_handler = QTextBrowserHandler(browser)
             text_browser_handler.setFormatter(formatter)
             self.logger.addHandler(text_browser_handler)
-
-        # Console handler can also be added if desired
-        # (currently, root logger defaults to sys.stderr without adding a handler)
 
     def get_logger(self):
         """

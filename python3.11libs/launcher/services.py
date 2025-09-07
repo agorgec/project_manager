@@ -124,7 +124,14 @@ class Services:
 
                 # Launch Houdini in new terminal session
                 subprocess.Popen(
-                    ["gnome-terminal", "--", "bash", "-c", "houdini; exec bash"]
+                    [
+                        "gnome-terminal",
+                        "--tab",
+                        "--",
+                        "bash",
+                        "-c",
+                        "houdini; exec bash",
+                    ]
                 )
                 logging.debug("Houdini launched in new gnome-terminal")
         else:

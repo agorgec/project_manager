@@ -109,7 +109,7 @@ class HIOManager:
         dt = datetime.fromtimestamp(ts)
         return dt.strftime("%d-%m-%Y"), dt.strftime("%H:%M:%S")
 
-    def quick_save(self) -> None:
+    def quick_save(self, comment: str = "") -> None:
         """Save the current Houdini session to a new version and update metadata/settings."""
         self._init_branch_structure()
 
@@ -144,7 +144,13 @@ class HIOManager:
         # Update metadata with timestamp + user
         date, time = self._get_file_timestamp(save_path)
         version_dict.update(
-            {"Date": date, "User": getuser(), "Time": time, "Hip": str(save_path)}
+            {
+                "Comments": comment,
+                "Date": date,
+                "User": getuser(),
+                "Time": time,
+                "Hip": str(save_path),
+            }
         )
 
         # Persist metadata into settings
@@ -198,9 +204,12 @@ class HIOManager:
         if not versions:
             logging.debug("No versions to load (latest)")
             return
-        latest = (
-            f"v{len([k for k in versions if k.startswith('v') and k[1:].isdigit()])}"
-        )
+        version_numbers = [
+            int(k[1:]) for k in versions if k.startswith("v") and k[1:].isdigit()
+        ]
+        if not version_numbers:
+            return
+        latest = f"v{max(version_numbers)}"
         self.load_version(latest, mode)
 
     # ------------------------------------------------------------------

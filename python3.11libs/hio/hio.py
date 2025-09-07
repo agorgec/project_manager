@@ -341,7 +341,7 @@ class HIO(QDialog):
         Returns [] if the clicked item has children (only accept leaf selections).
         """
         hierarchy: list[str] = []
-        if item.childCount() > 0:
+        if item.data(0, QtCore.Qt.ItemDataRole.UserRole) not in ("shot", "asset"):
             return hierarchy
         while item is not None:
             hierarchy.append(item.text(0))
@@ -356,6 +356,9 @@ class HIO(QDialog):
         for key, value in data.items():
             if isinstance(value, dict):
                 item = QTreeWidgetItem([str(key)])
+                user_role = value.get("user_role") if isinstance(value, dict) else None
+                if user_role:
+                    item.setData(0, QtCore.Qt.ItemDataRole.UserRole, user_role)
                 parent_item.addChild(item)
                 self._dict_to_tree_items(item, value)
 
