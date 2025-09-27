@@ -343,6 +343,7 @@ class Launcher(QWidget):
         logging.debug(
             "Updating episodic UI elements (is_episodic=%s)", self.is_episodic
         )
+        self.episode_combo.clear()
         self.episode_combo.setEnabled(self.is_episodic)
         self.episode_btn.setEnabled(self.is_episodic)
         self.episode_label.setEnabled(self.is_episodic)
