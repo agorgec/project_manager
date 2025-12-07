@@ -252,13 +252,13 @@ class ProjectController:
 
         # Update settings
         self.settings.setdefault("assets", {}).setdefault(
-            asset.type, {"user_role": "asset_type"}
+            asset.type.lower(), {"user_role": "asset_type"}
         )[asset.name] = {
             "frange": asset.frange,
             "resolved_paths": [str(path) for path in resolved_paths],
             "user_role": "asset",
         }
-        self.settings["assets"][asset.type][asset.name].setdefault("leaf", True)
+        self.settings["assets"][asset.type.lower()][asset.name].setdefault("leaf", True)
 
         self.sm.save(self.settings)
         logging.debug(

@@ -8,12 +8,10 @@ project-related tasks in the launcher UI.
 import logging
 from pathlib import Path
 import shutil
-import os
+from datetime import datetime
 import subprocess
 
 from PyQt6 import QtCore
-
-
 class Services:
     """
     A utility/service class for:
@@ -94,48 +92,58 @@ class Services:
     # ---------------------- Houdini Launcher ---------------------- #
 
     def launch_houdini(self):
-        """Launch Houdini with project and shot environment variables set."""
-        logging.debug("Launching Houdini...")
+            """Launch Houdini with project and shot environment variables set."""
+            logging.debug("Launching Houdini...")
 
-        index = self.launcher.task_tree.currentIndex()
-        if not index.isValid():
-            logging.debug("No valid index selected, skipping Houdini launch")
-            return
+            index = self.launcher.task_tree.currentIndex()
+            if not index.isValid():
+                return
 
-        item = self.launcher.tree_setter.model.itemFromIndex(index)
-        logging.debug("Selected item for Houdini launch: %s", item.text())
+            item = self.launcher.tree_setter.model.itemFromIndex(index)
 
-        if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
-            project_path = str(self.launcher.proj_control.job_path)
-            shot_path = self.namespace_from_browser()
+            if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
+                project_path = str(self.launcher.proj_control.job_path)
+                shot_path = self.namespace_from_browser()
 
-            if shot_path:
-                # Prepare environment variables
-                os.environ["PROJECT_PATH"] = project_path
-                os.environ["SHOT_PATH"] = f"{project_path}/{shot_path}/{item.text()}"
-                os.environ["SHOT"] = "_".join(shot_path.split("/")[1:])
+                if shot_path:
+                    project_env = {
+                        "PROJECT_PATH": project_path,
+                        "SHOT_PATH": f"{project_path}/{shot_path}/{item.text()}",
+                        "SHOT": "_".join(shot_path.split("/")[1:]),
+                    }
 
-                logging.debug(
-                    "Environment set - PROJECT_PATH=%s, SHOT_PATH=%s, SHOT=%s",
-                    os.environ["PROJECT_PATH"],
-                    os.environ["SHOT_PATH"],
-                    os.environ["SHOT"],
-                )
+                    # 1. CONSTRUCT ENVIRONMENT STRING (Fish Syntax)
+                    # Instead of setting tmux global vars, we prepend them to the command.
+                    # Fish uses: set -x KEY 'value';
+                    env_cmds = []
+                    for key, value in project_env.items():
+                        # We wrap value in quotes to handle spaces safely
+                        env_cmds.append(f"set -x {key} '{value}'")
 
-                # Launch Houdini in new terminal session
-                subprocess.Popen(
-                    [
-                        "gnome-terminal",
-                        "--tab",
-                        "--",
-                        "bash",
-                        "-c",
-                        "houdini; exec bash",
-                    ]
-                )
-                logging.debug("Houdini launched in new gnome-terminal")
-        else:
-            logging.debug("Selected item is not a valid DEFAULT_TASK, skipping launch")
+                    env_setup = "; ".join(env_cmds)
+
+                    # 2. DEFINE THE EXECUTION COMMAND
+                    # This combines: Env vars -> Conda Activate -> Run Houdini -> Keep open
+                    # Note: 'houdini' works if it's in your PATH. If not, use full path /opt/hfs.../bin/houdini
+                    cmd_string = f"{env_setup}; houdini_env; houdini; exec fish"
+
+                    # 3. LAUNCH TMUX WINDOW
+                    timestamp = datetime.now().strftime('%H:%M:%S')
+                    win_name = f"Houdini-{timestamp}"
+
+                    logging.debug(f"Running command: {cmd_string}")
+
+                    subprocess.Popen([
+                        "tmux",
+                        "new-window",
+                        "-n", win_name,
+                        # We pass the whole chain as one argument to fish
+                        f"fish -c \"{cmd_string}\""
+                    ])
+
+                    logging.debug("Houdini launched in new tmux window")
+            else:
+                logging.debug("Selected item is not a valid DEFAULT_TASK")
 
     # ---------------------- File Manager ---------------------- #
 

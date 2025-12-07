@@ -9,8 +9,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1100</width>
-    <height>800</height>
+    <width>1348</width>
+    <height>942</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -27,8 +27,8 @@
   </property>
   <property name="font">
    <font>
-    <family>Noto Sans Mono</family>
-    <pointsize>10</pointsize>
+    <family>Segoe UI</family>
+    <pointsize>11</pointsize>
     <italic>false</italic>
     <bold>false</bold>
     <underline>false</underline>
@@ -36,283 +36,272 @@
    </font>
   </property>
   <property name="focusPolicy">
-   <enum>Qt::NoFocus</enum>
+   <enum>Qt::FocusPolicy::NoFocus</enum>
   </property>
   <property name="windowTitle">
    <string>Launcher</string>
   </property>
   <property name="styleSheet">
-   <string notr="true">QWidget {
+   <string notr="true">/* ==============================================
+   Houdini-Dark Modern Theme
+   ============================================== */
+
+/* === MAIN WINDOW &amp; GLOBALS === */
+QWidget {
     background-color: #2b2b2b;
     color: #e6e9ef;
-	font: 10pt &quot;Noto Sans Mono&quot;;
-    border: 1px solid #3a3a3a;
-    border-radius: 6px;
+    /* Clean, non-monospace font for the UI */
+    font-family: &quot;Segoe UI&quot;, &quot;Roboto&quot;, &quot;Helvetica Neue&quot;, sans-serif;
+    font-size: 11pt;
+    selection-background-color: #ff7a1f; /* Houdini Orange */
+    selection-color: #000000;
+    outline: none; /* Removes ugly focus dotted lines */
 }
 
-/* === Labels === */
+/* === LABELS === */
 QLabel {
+    background: transparent;
     color: #e6e9ef;
-    font-weight: bold;
-    border: none;
     padding: 2px;
 }
 
-/* Optional subtle dimming for &quot;disabled&quot; labels */
 QLabel:disabled {
     color: #777777;
 }
 
-/* === ComboBoxes === */
-QComboBox {
-    background-color: #333333;
-    color: #e6e9ef;
-    border: 1px solid #444444;
-    border-radius: 4px;
-    padding: 4px 28px 4px 10px; /* space for arrow */
-    min-height: 22px;
-}
-
-QComboBox:hover {
-    border: 1px solid #ff7a1f; /* Houdini orange */
-    background-color: #3a3a3a;
-}
-
-QComboBox:pressed {
-    background-color: #2a2a2a;
-    border: 1px solid #ff7a1f;
-}
-
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: center right;
-	border-top-right-radius: 4px;
-	border-bottom-right-radius: 4px;
-	background-color: rgb(40, 40, 40);   
-    border: none;
-    width: 20px;
-}
-
-QComboBox QAbstractItemView {
-    background-color: #2b2b2b;
-    selection-background-color: #ff7a1f;
-    selection-color: black;
-    border: 1px solid #444444;
-    outline: none;
-    padding: 2px;
-    background-clip: padding;
-}
-
-/* === Push Buttons === */
+/* === BUTTONS === */
 QPushButton {
-    background-color: #333333;
-    color: #e0e0e0;
-    border: 1px solid #444444;
+    background-color: #383838;
+    border: 1px solid #454545;
     border-radius: 4px;
-    padding: 4px 12px;
-    min-height: 22px;
+    padding: 6px 16px;
+    min-height: 20px;
+    font-weight: 600;
 }
 
 QPushButton:hover {
-    background-color: #3a3a3a;
-    border: 1px solid #ff7a1f;
+    background-color: #454545;
+    border-color: #666666;
 }
 
 QPushButton:pressed {
     background-color: #ff7a1f;
-    color: black;
-    border: 1px solid #ff7a1f;
+    color: #1b1b1b;
+    border-color: #ff7a1f;
 }
 
 QPushButton:disabled {
-    background-color: #2a2a2a;
-    color: #666666;
+    background-color: #2b2b2b;
+    color: #555555;
     border: 1px solid #333333;
 }
 
-QPushButton:focus {
-    outline: none;
-    border: 1px solid #ff7a1f;
+/* === INPUT FIELDS (Line Edit, SpinBox, Combo) === */
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background-color: #1e1e1e; /* Darker 'well' background */
+    border: 1px solid #444444;
+    border-radius: 4px;
+    padding: 4px 8px;
+    min-height: 24px;
+    color: #e6e9ef;
 }
 
-/* === Checkboxes === */
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {
+    background-color: #252525;
+    border-color: #666666;
+}
+
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
+    border: 1px solid #ff7a1f;
+    background-color: #252525;
+}
+
+/* === COMBO BOX SPECIALS === */
+QComboBox {
+    padding-right: 20px; /* Room for arrow */
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 20px;
+    border-left-width: 0px;
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+}
+
+QComboBox::down-arrow {
+    image: none;
+    border: none;
+    /* Optional: You can add a custom icon URL here */
+}
+
+QComboBox QAbstractItemView {
+    background-color: #2b2b2b;
+    border: 1px solid #444444;
+    selection-background-color: #ff7a1f;
+    selection-color: black;
+    outline: none;
+    padding: 4px;
+}
+
+/* === CHECKBOXES === */
 QCheckBox {
-    spacing: 5px;
-    color: #e6e9ef;
-	font-weight: bold;
-	border: none;
-	border-radius: none;
+    spacing: 8px;
+    padding: 4px;
 }
+
 QCheckBox::indicator {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border: 1px solid #555555;
-    background-color: #2c2c2c;
+    border-radius: 3px;
+    background-color: #1e1e1e;
 }
+
 QCheckBox::indicator:checked {
     background-color: #ff7a1f;
     border: 1px solid #ff7a1f;
 }
 
-/* === Separators === */
-QFrame[frameShape=&quot;4&quot;] { /* HLine */
-    color: #444444;
-    background-color: #444444;
-    max-height: 1px;
-
+QCheckBox::indicator:hover {
+    border-color: #ff7a1f;
 }
 
-
-/* === Line Edits === */
-QLineEdit {
-    background-color: #2e2e2e;
-    color: #e6e9ef;
-    border: 1px solid #444444;
-	border-color: rgb(29, 29, 29);
-    border-radius: 4px;
-    padding: 4px 8px;
-    selection-background-color: #ff7a1f; /* Houdini orange text selection */
-    selection-color: black;
-	min-height: 22px;
-}
-
-QLineEdit:hover {
-    border: 1px solid #ff7a1f;
-    background-color: #363636;
-}
-
-QLineEdit:focus {
-    border: 2px solid #ff7a1f;
-    background-color: #3a3a3a;
-}
-
-QLineEdit:disabled {
-    background-color: #1f1f1f;
-    color: #777777;
-    border: 1px solid #333333;
-}
-
-/* ===== TreeView ===== */
-QTreeView {
+/* === TREES, LISTS &amp; TABLES === */
+QTreeView, QListView, QTableView {
     background-color: #1e1e1e;
-    alternate-background-color: rgb(23, 23, 23);   
-    border: 1px solid #313244;   /* Surface0 */
+    alternate-background-color: #232323;
+    border: 1px solid #333333;
     border-radius: 4px;
-    padding: 3px;
-    color: #dce0e8;
-    selection-background-color: #313244;
-    selection-color: #f9e2af;    /* Yellow */
-	font: 11pt &quot;Noto Sans Mono&quot;;
-	show-decoration-selected: 1;
+    gridline-color: #333333;
+    selection-background-color: #444444;
+    selection-color: #ff7a1f;
+    show-decoration-selected: 1;
 }
 
-/* ===== Log Browser (QTextEdit/QPlainTextEdit) ===== */
-QTextEdit, QPlainTextEdit {
-    background-color: #181825;   /* Mantle */
-    color: #a6e3a1;              /* Green logs */
-    border: 1px solid #313244;
-    border-radius: 3px;
-    padding: 6px;
-    font-family: &quot;Consolas&quot;, &quot;Fira Code&quot;, monospace;
-    font-size: 12px;
+QTreeView::item, QListView::item {
+    padding: 4px; /* Breathing room for items */
 }
 
-/* === SpinBoxes === */
-QSpinBox, QDoubleSpinBox {
-    background-color: #333333;
-    color: #e6e9ef;
-    border: 1px solid #444444;
-    border-radius: 4px;
-    padding: 3px 8px;
-    font: 10pt &quot;Noto Sans Mono&quot;;
-    selection-background-color: #ff7a1f;
-    selection-color: black;
+QTreeView::item:selected, QListView::item:selected {
+    background-color: #444444;
+    border-left: 2px solid #ff7a1f; /* Modern accent accent */
 }
 
-/* Hover + Focus highlight */
-QSpinBox:hover, QDoubleSpinBox:hover,
-QSpinBox:focus, QDoubleSpinBox:focus {
-    border: 1px solid #ff7a1f;
-}
-
-/* Up/Down buttons */
-QSpinBox::up-button, QDoubleSpinBox::up-button,
-QSpinBox::down-button, QDoubleSpinBox::down-button {
+QHeaderView::section {
     background-color: #2b2b2b;
+    color: #a0a0a0;
+    padding: 4px;
     border: none;
-    width: 16px;
-    margin: 1px;
-    border-radius: 3px;
+    border-bottom: 1px solid #333333;
+    font-weight: bold;
 }
 
-QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover,
-QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover {
-    background-color: #3a3a3a;
-}
-
-/* Disabled state */
-QSpinBox:disabled, QDoubleSpinBox:disabled {
-    background-color: #2b2b2b;
-    color: #777777;
-    border: 1px solid #3a3a3a;
-}
-QSpinBox::up-button:disabled, QDoubleSpinBox::up-button:disabled,
-QSpinBox::down-button:disabled, QDoubleSpinBox::down-button:disabled {
-    background-color: #2b2b2b;
-    border: none;
-}
-
-/* === Scrollbars (polish) === */
+/* === SCROLLBARS (Modern Flat Look) === */
 QScrollBar:vertical {
     background: #2b2b2b;
-    width: 10px;
+    width: 12px;
     margin: 0px;
-    border-radius: 4px;
 }
+
 QScrollBar::handle:vertical {
-    background: #444444;
+    background: #4a4a4a;
     min-height: 20px;
-    border-radius: 4px;
+    border-radius: 6px;
+    margin: 2px;
 }
+
 QScrollBar::handle:vertical:hover {
     background: #ff7a1f;
 }
-QScrollBar::add-line:vertical,
-QScrollBar::sub-line:vertical {
-    background: none;
-    border: none;
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
 }
 
-/* === Global focus highlight (nice UX) === */
-QLineEdit:focus,
-QComboBox:focus,
-QPushButton:focus,
-QSpinBox:focus,
-QDoubleSpinBox:focus {
-    outline: none;
-    border: 1px solid #ff7a1f;
+QScrollBar:horizontal {
+    background: #2b2b2b;
+    height: 12px;
+    margin: 0px;
 }
-QMenu {
-    background-color: #2b2b2b;
-    border: 1px solid #444444;
-    padding: 4px;
+
+QScrollBar::handle:horizontal {
+    background: #4a4a4a;
+    min-width: 20px;
+    border-radius: 6px;
+    margin: 2px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: #ff7a1f;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+/* === LOGS / CODE VIEW === */
+/* Only use Monospace here for readability */
+QTextEdit, QPlainTextEdit, QTextBrowser {
+    background-color: #181818;
+    color: #dcdcdc;
+    font-family: &quot;Consolas&quot;, &quot;Courier New&quot;, monospace;
+    font-size: 10pt;
+    border: 1px solid #333333;
     border-radius: 4px;
 }
 
+/* === MENUS === */
+QMenu {
+    background-color: #2b2b2b;
+    border: 1px solid #444444;
+    padding: 6px 0px;
+    border-radius: 6px;
+}
+
 QMenu::item {
-    padding: 4px 20px;
-    background-color: transparent;
-    color: #e6e9ef;
+    padding: 5px 25px 5px 20px;
 }
 
-QMenu::item:selected { /* hover */
-    background-color: #ff7a1f; /* Houdini orange */
+QMenu::item:selected {
+    background-color: #ff7a1f;
     color: black;
-    border-radius: 3px;
 }
 
-</string>
+QMenu::separator {
+    height: 1px;
+    background: #444444;
+    margin: 5px 10px;
+}
+
+/* === PROGRESS BAR (Houdini Gradient) === */
+QProgressBar {
+    border: 1px solid #3a3a45;
+    border-radius: 3px;
+    background-color: #2c2c34;
+    text-align: center;
+    color: #ffffff;
+}
+
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                                stop:0 #ffb07c, 
+                                stop:0.5 #ff7a1f, 
+                                stop:1 #c45200);
+}
+
+/* === SEPARATORS === */
+/* Remove borders from generic frames, apply only to separators */
+QFrame {
+    border: none;
+}
+QFrame[frameShape=&quot;4&quot;] { /* HLine */
+    border: none;
+    background-color: #444444;
+    max-height: 1px;
+    height: 1px;
+}</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_3">
    <item>
@@ -331,10 +320,10 @@ QMenu::item:selected { /* hover */
 }</string>
        </property>
        <property name="frameShape">
-        <enum>QFrame::StyledPanel</enum>
+        <enum>QFrame::Shape::StyledPanel</enum>
        </property>
        <property name="frameShadow">
-        <enum>QFrame::Raised</enum>
+        <enum>QFrame::Shadow::Raised</enum>
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout_2">
         <item>
@@ -347,8 +336,8 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
             <bold>true</bold>
            </font>
@@ -360,7 +349,7 @@ QMenu::item:selected { /* hover */
            <string>Project</string>
           </property>
           <property name="alignment">
-           <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
+           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter</set>
           </property>
          </widget>
         </item>
@@ -373,7 +362,7 @@ QMenu::item:selected { /* hover */
            </sizepolicy>
           </property>
           <property name="sizeAdjustPolicy">
-           <enum>QComboBox::AdjustToContents</enum>
+           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
           </property>
          </widget>
         </item>
@@ -387,14 +376,14 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
-            <bold>true</bold>
+            <fontweight>DemiBold</fontweight>
            </font>
           </property>
           <property name="styleSheet">
-           <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+           <string notr="true"/>
           </property>
           <property name="text">
            <string>New Project</string>
@@ -407,7 +396,7 @@ QMenu::item:selected { /* hover */
      <item>
       <spacer name="horizontalSpacer">
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
        <property name="sizeHint" stdset="0">
         <size>
@@ -423,7 +412,7 @@ QMenu::item:selected { /* hover */
         <bool>true</bool>
        </property>
        <property name="styleSheet">
-        <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+        <string notr="true"/>
        </property>
        <property name="text">
         <string>Archive</string>
@@ -438,10 +427,10 @@ QMenu::item:selected { /* hover */
       <string notr="true"/>
      </property>
      <property name="frameShape">
-      <enum>QFrame::HLine</enum>
+      <enum>QFrame::Shape::HLine</enum>
      </property>
      <property name="frameShadow">
-      <enum>QFrame::Raised</enum>
+      <enum>QFrame::Shadow::Raised</enum>
      </property>
     </widget>
    </item>
@@ -461,10 +450,10 @@ QMenu::item:selected { /* hover */
 }</string>
        </property>
        <property name="frameShape">
-        <enum>QFrame::StyledPanel</enum>
+        <enum>QFrame::Shape::StyledPanel</enum>
        </property>
        <property name="frameShadow">
-        <enum>QFrame::Raised</enum>
+        <enum>QFrame::Shadow::Raised</enum>
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout_3">
         <item>
@@ -480,8 +469,8 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
             <bold>true</bold>
            </font>
@@ -509,7 +498,7 @@ QMenu::item:selected { /* hover */
            <bool>false</bool>
           </property>
           <property name="sizeAdjustPolicy">
-           <enum>QComboBox::AdjustToContents</enum>
+           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
           </property>
          </widget>
         </item>
@@ -549,10 +538,10 @@ QMenu::item:selected { /* hover */
 }</string>
        </property>
        <property name="frameShape">
-        <enum>QFrame::StyledPanel</enum>
+        <enum>QFrame::Shape::StyledPanel</enum>
        </property>
        <property name="frameShadow">
-        <enum>QFrame::Raised</enum>
+        <enum>QFrame::Shadow::Raised</enum>
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout_4">
         <item>
@@ -568,8 +557,8 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
             <bold>true</bold>
            </font>
@@ -595,14 +584,14 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
             <bold>false</bold>
            </font>
           </property>
           <property name="sizeAdjustPolicy">
-           <enum>QComboBox::AdjustToContents</enum>
+           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
           </property>
           <item>
            <property name="text">
@@ -643,7 +632,7 @@ QMenu::item:selected { /* hover */
            </sizepolicy>
           </property>
           <property name="styleSheet">
-           <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+           <string notr="true"/>
           </property>
           <property name="text">
            <string>New Asset</string>
@@ -659,7 +648,7 @@ QMenu::item:selected { /* hover */
      <item>
       <spacer name="horizontalSpacer_3">
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
        <property name="sizeHint" stdset="0">
         <size>
@@ -687,10 +676,10 @@ QMenu::item:selected { /* hover */
 }</string>
        </property>
        <property name="frameShape">
-        <enum>QFrame::StyledPanel</enum>
+        <enum>QFrame::Shape::StyledPanel</enum>
        </property>
        <property name="frameShadow">
-        <enum>QFrame::Raised</enum>
+        <enum>QFrame::Shadow::Raised</enum>
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout">
         <item>
@@ -703,8 +692,8 @@ QMenu::item:selected { /* hover */
           </property>
           <property name="font">
            <font>
-            <family>Noto Sans Mono</family>
-            <pointsize>10</pointsize>
+            <family>Segoe UI</family>
+            <pointsize>11</pointsize>
             <italic>false</italic>
             <bold>true</bold>
            </font>
@@ -728,11 +717,11 @@ QMenu::item:selected { /* hover */
           <property name="minimumSize">
            <size>
             <width>0</width>
-            <height>32</height>
+            <height>34</height>
            </size>
           </property>
           <property name="sizeAdjustPolicy">
-           <enum>QComboBox::AdjustToContents</enum>
+           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
           </property>
          </widget>
         </item>
@@ -745,7 +734,7 @@ QMenu::item:selected { /* hover */
            </sizepolicy>
           </property>
           <property name="styleSheet">
-           <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+           <string notr="true"/>
           </property>
           <property name="text">
            <string>New Sequence</string>
@@ -764,7 +753,7 @@ QMenu::item:selected { /* hover */
            </sizepolicy>
           </property>
           <property name="styleSheet">
-           <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
+           <string notr="true"/>
           </property>
           <property name="text">
            <string>New Shot</string>
@@ -777,7 +766,7 @@ QMenu::item:selected { /* hover */
      <item>
       <spacer name="horizontalSpacer_4">
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
        <property name="sizeHint" stdset="0">
         <size>
@@ -795,10 +784,10 @@ QMenu::item:selected { /* hover */
       <string notr="true"/>
      </property>
      <property name="frameShape">
-      <enum>QFrame::HLine</enum>
+      <enum>QFrame::Shape::HLine</enum>
      </property>
      <property name="frameShadow">
-      <enum>QFrame::Raised</enum>
+      <enum>QFrame::Shadow::Raised</enum>
      </property>
     </widget>
    </item>
@@ -817,7 +806,7 @@ QMenu::item:selected { /* hover */
          <property name="minimumSize">
           <size>
            <width>120</width>
-           <height>32</height>
+           <height>34</height>
           </size>
          </property>
          <property name="styleSheet">
@@ -831,7 +820,7 @@ QMenu::item:selected { /* hover */
        <item>
         <spacer name="horizontalSpacer_5">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
@@ -847,28 +836,14 @@ QMenu::item:selected { /* hover */
       <widget class="QTreeView" name="task_tree">
        <property name="font">
         <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>12</pointsize>
+         <family>Segoe UI</family>
+         <pointsize>11</pointsize>
          <italic>false</italic>
          <bold>false</bold>
         </font>
        </property>
        <property name="styleSheet">
-        <string notr="true">/* ===== TreeView ===== */
-QTreeView {
-    background-color: rgb(23, 23, 23);   
-    alternate-background-color: rgb(25, 25, 25); 
-    border: 1px solid #313244;   /* Surface0 */
-    border-radius: 4px;
-    padding: 3px;
-    color: #dce0e8;
-    selection-background-color: #313244;
-    selection-color: #f9e2af;    /* Yellow */
-	font: 12pt &quot;Noto Sans Mono&quot;;
-}
-
-
-</string>
+        <string notr="true"/>
        </property>
        <property name="alternatingRowColors">
         <bool>true</bool>
@@ -896,7 +871,7 @@ QTreeView {
        <item>
         <spacer name="horizontalSpacer_2">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
@@ -913,10 +888,10 @@ QTreeView {
    <item>
     <widget class="QFrame" name="frame">
      <property name="frameShape">
-      <enum>QFrame::HLine</enum>
+      <enum>QFrame::Shape::HLine</enum>
      </property>
      <property name="frameShadow">
-      <enum>QFrame::Raised</enum>
+      <enum>QFrame::Shadow::Raised</enum>
      </property>
     </widget>
    </item>
@@ -974,19 +949,7 @@ QTreeView {
         </size>
        </property>
        <property name="styleSheet">
-        <string notr="true">/* ===== QProgressBar ===== */
-QProgressBar {
-    border: 1px solid #3a3a45;
-    border-radius: 3px;
-    background-color: #2c2c34;
-    text-align: center;
-    color: #ffffff;
-}
-
-QProgressBar::chunk {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                stop:0 #8888ff, stop:0.5 #5555ff, stop:1 #2222aa);
-}</string>
+        <string notr="true"/>
        </property>
        <property name="value">
         <number>24</number>
