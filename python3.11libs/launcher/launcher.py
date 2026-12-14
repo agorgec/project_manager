@@ -41,6 +41,7 @@ from launcher.services import Services
 from utils.domain import Job, Episode, Sequence
 from utils.projcontrol import ProjectController
 from utils.logger import LoggerSetup
+from utils.theme import icon_path
 
 
 class Launcher(QWidget):
@@ -105,6 +106,8 @@ class Launcher(QWidget):
         self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
         self.usage_label: QLabel = self.findChild(QLabel, "usage_label")
         self.episode_label: QLabel = self.findChild(QLabel, "ep_lbl")
+        self.page_title: QLabel | None = self.findChild(QLabel, "page_title")
+        self.page_subtitle: QLabel | None = self.findChild(QLabel, "page_subtitle")
 
         self.search_bar: QLineEdit = self.findChild(QLineEdit, "search_lnEdit")
         self.task_tree: QTreeView = self.findChild(QTreeView, "task_tree")
@@ -135,29 +138,14 @@ class Launcher(QWidget):
         )
         logging.debug("Task tree initialized with context menu support.")
 
-        self.usage_label.setText(f"Disk Usage @ {self.root_path}: ")
+        self.usage_label.setToolTip(str(self.root_path))
         self.log_browser.setVisible(False)
 
         # Setup search bar action
-        search_action = QAction(
-            QIcon(str(self.UI_FOLDER / "icons/magnifier.svg")),
-            "Search",
-            self.search_bar,
-        )
+        search_action = QAction(QIcon(icon_path("search.svg")), "Search", self.search_bar)
         self.search_bar.addAction(
             search_action, QLineEdit.ActionPosition.LeadingPosition
         )
-
-        # Append arrow icons for spin boxes
-        current_style = self.styleSheet()
-        extra_style = (
-            f"QSpinBox::down-arrow {{ image: url({self.UI_FOLDER}/icons/arrow-down.svg); width: 12px; height: 12px; }}\n"
-            f"QSpinBox::up-arrow   {{ image: url({self.UI_FOLDER}/icons/arrow-up.svg); width: 12px; height: 12px; }}\n"
-            f"QDoubleSpinBox::down-arrow {{ image: url({self.UI_FOLDER}/icons/arrow-down.svg); width: 12px; height: 12px; }}\n"
-            f"QDoubleSpinBox::up-arrow   {{ image: url({self.UI_FOLDER}/icons/arrow-up.svg); width: 12px; height: 12px; }}\n"
-        )
-        self.setStyleSheet(current_style + extra_style)
-        logging.debug("Extra styles for spinbox arrows applied.")
 
     def _initial_load(self):
         """Run initial project and usage setup after UI load."""
@@ -168,6 +156,7 @@ class Launcher(QWidget):
         self._update_episodic_ui()
         self._populate_episodes()
         self._populate_sequences()
+        self._update_header()
 
     def _connect_signals(self):
         """Connect signals to their respective handlers."""
@@ -266,10 +255,30 @@ class Launcher(QWidget):
             logging.debug("Populating sequences (parent episode: %s)", parent)
             self._populate_combo("sequences", self.sequence_combo, parent=parent)
 
+    def _update_header(self) -> None:
+        """Show the current project's name and details above the tree."""
+        if self.page_title is None:
+            return
+        job = self.proj_control.job
+        if job is None:
+            self.page_title.setText("No project")
+            self.page_subtitle.setText("Create or pick a project to get started")
+            return
+        details = ["Episodic" if self.is_episodic else "Sequences"]
+        fps = self.proj_control.settings.get("fps")
+        if fps:
+            details.append(f"{fps:g} fps")
+        creator = self.proj_control.settings.get("creator")
+        if creator:
+            details.append(f"created by {creator}")
+        self.page_title.setText(job.name)
+        self.page_subtitle.setText("  ·  ".join(details))
+
     def on_project_changed(self):
         """Handle project change event."""
         logging.debug("Project changed.")
         self._set_job()
+        self._update_header()
         self._update_episodic_ui()
         self._populate_episodes()
         self._populate_sequences()

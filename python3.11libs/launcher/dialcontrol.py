@@ -21,7 +21,7 @@ This module assumes the existence of:
 
 import logging
 from contextlib import contextmanager
-from PyQt6.QtWidgets import QDialog, QComboBox, QMessageBox
+from PyQt6.QtWidgets import QDialog, QComboBox, QMessageBox, QDialogButtonBox
 from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6 import QtCore, uic
 from utils.domain import Job, Episode, Sequence, Shot, Asset
@@ -56,6 +56,25 @@ class BaseDialog(QDialog):
 
         # Load the .ui file into this dialog
         uic.loadUi(str(ui_path), self)
+
+        # Highlight the OK button (styling from ui/theme.qss)
+        box = self.findChild(QDialogButtonBox)
+        if box is not None:
+            ok = box.button(QDialogButtonBox.StandardButton.Ok)
+            if ok is not None:
+                ok.setProperty("variant", "primary")
+                ok.setText("Create")
+                ok.setDefault(True)
+                ok.style().unpolish(ok)  # re-apply styles for the new property
+                ok.style().polish(ok)
+        layout = self.layout()
+        if layout is not None:
+            layout.setContentsMargins(20, 20, 20, 16)
+            layout.setSpacing(12)
+        # The .ui files pin a small fixed size; let the dialog fit the theme
+        self.setMaximumSize(16777215, 16777215)
+        self.setMinimumSize(380, 0)
+        self.adjustSize()
 
 
 # --------- Specialized dialog wrappers --------- #

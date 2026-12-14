@@ -1,965 +1,599 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
+ 
+ 
  <class>Form</class>
+ 
+ 
  <widget class="QWidget" name="Form">
-  <property name="enabled">
-   <bool>true</bool>
-  </property>
+  
+  
   <property name="geometry">
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1348</width>
-    <height>942</height>
+    <width>1280</width>
+    <height>820</height>
    </rect>
   </property>
-  <property name="sizePolicy">
-   <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-    <horstretch>0</horstretch>
-    <verstretch>0</verstretch>
-   </sizepolicy>
-  </property>
+  
+  
   <property name="minimumSize">
    <size>
-    <width>1100</width>
-    <height>800</height>
+    <width>1000</width>
+    <height>680</height>
    </size>
   </property>
-  <property name="font">
-   <font>
-    <family>Segoe UI</family>
-    <pointsize>11</pointsize>
-    <italic>false</italic>
-    <bold>false</bold>
-    <underline>false</underline>
-    <strikeout>false</strikeout>
-   </font>
-  </property>
-  <property name="focusPolicy">
-   <enum>Qt::FocusPolicy::NoFocus</enum>
-  </property>
+  
+  
   <property name="windowTitle">
-   <string>Launcher</string>
+   <string>Project Launcher</string>
   </property>
-  <property name="styleSheet">
-   <string notr="true">/* ==============================================
-   Houdini-Dark Modern Theme
-   ============================================== */
-
-/* === MAIN WINDOW &amp; GLOBALS === */
-QWidget {
-    background-color: #2b2b2b;
-    color: #e6e9ef;
-    /* Clean, non-monospace font for the UI */
-    font-family: &quot;Segoe UI&quot;, &quot;Roboto&quot;, &quot;Helvetica Neue&quot;, sans-serif;
-    font-size: 11pt;
-    selection-background-color: #ff7a1f; /* Houdini Orange */
-    selection-color: #000000;
-    outline: none; /* Removes ugly focus dotted lines */
-}
-
-/* === LABELS === */
-QLabel {
-    background: transparent;
-    color: #e6e9ef;
-    padding: 2px;
-}
-
-QLabel:disabled {
-    color: #777777;
-}
-
-/* === BUTTONS === */
-QPushButton {
-    background-color: #383838;
-    border: 1px solid #454545;
-    border-radius: 4px;
-    padding: 6px 16px;
-    min-height: 20px;
-    font-weight: 600;
-}
-
-QPushButton:hover {
-    background-color: #454545;
-    border-color: #666666;
-}
-
-QPushButton:pressed {
-    background-color: #ff7a1f;
-    color: #1b1b1b;
-    border-color: #ff7a1f;
-}
-
-QPushButton:disabled {
-    background-color: #2b2b2b;
-    color: #555555;
-    border: 1px solid #333333;
-}
-
-/* === INPUT FIELDS (Line Edit, SpinBox, Combo) === */
-QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
-    background-color: #1e1e1e; /* Darker 'well' background */
-    border: 1px solid #444444;
-    border-radius: 4px;
-    padding: 4px 8px;
-    min-height: 24px;
-    color: #e6e9ef;
-}
-
-QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover {
-    background-color: #252525;
-    border-color: #666666;
-}
-
-QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
-    border: 1px solid #ff7a1f;
-    background-color: #252525;
-}
-
-/* === COMBO BOX SPECIALS === */
-QComboBox {
-    padding-right: 20px; /* Room for arrow */
-}
-
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    width: 20px;
-    border-left-width: 0px;
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-
-QComboBox::down-arrow {
-    image: none;
-    border: none;
-    /* Optional: You can add a custom icon URL here */
-}
-
-QComboBox QAbstractItemView {
-    background-color: #2b2b2b;
-    border: 1px solid #444444;
-    selection-background-color: #ff7a1f;
-    selection-color: black;
-    outline: none;
-    padding: 4px;
-}
-
-/* === CHECKBOXES === */
-QCheckBox {
-    spacing: 8px;
-    padding: 4px;
-}
-
-QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
-    border: 1px solid #555555;
-    border-radius: 3px;
-    background-color: #1e1e1e;
-}
-
-QCheckBox::indicator:checked {
-    background-color: #ff7a1f;
-    border: 1px solid #ff7a1f;
-}
-
-QCheckBox::indicator:hover {
-    border-color: #ff7a1f;
-}
-
-/* === TREES, LISTS &amp; TABLES === */
-QTreeView, QListView, QTableView {
-    background-color: #1e1e1e;
-    alternate-background-color: #232323;
-    border: 1px solid #333333;
-    border-radius: 4px;
-    gridline-color: #333333;
-    selection-background-color: #444444;
-    selection-color: #ff7a1f;
-    show-decoration-selected: 1;
-}
-
-QTreeView::item, QListView::item {
-    padding: 4px; /* Breathing room for items */
-}
-
-QTreeView::item:selected, QListView::item:selected {
-    background-color: #444444;
-    border-left: 2px solid #ff7a1f; /* Modern accent accent */
-}
-
-QHeaderView::section {
-    background-color: #2b2b2b;
-    color: #a0a0a0;
-    padding: 4px;
-    border: none;
-    border-bottom: 1px solid #333333;
-    font-weight: bold;
-}
-
-/* === SCROLLBARS (Modern Flat Look) === */
-QScrollBar:vertical {
-    background: #2b2b2b;
-    width: 12px;
-    margin: 0px;
-}
-
-QScrollBar::handle:vertical {
-    background: #4a4a4a;
-    min-height: 20px;
-    border-radius: 6px;
-    margin: 2px;
-}
-
-QScrollBar::handle:vertical:hover {
-    background: #ff7a1f;
-}
-
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    height: 0px;
-}
-
-QScrollBar:horizontal {
-    background: #2b2b2b;
-    height: 12px;
-    margin: 0px;
-}
-
-QScrollBar::handle:horizontal {
-    background: #4a4a4a;
-    min-width: 20px;
-    border-radius: 6px;
-    margin: 2px;
-}
-
-QScrollBar::handle:horizontal:hover {
-    background: #ff7a1f;
-}
-
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-    width: 0px;
-}
-
-/* === LOGS / CODE VIEW === */
-/* Only use Monospace here for readability */
-QTextEdit, QPlainTextEdit, QTextBrowser {
-    background-color: #181818;
-    color: #dcdcdc;
-    font-family: &quot;Consolas&quot;, &quot;Courier New&quot;, monospace;
-    font-size: 10pt;
-    border: 1px solid #333333;
-    border-radius: 4px;
-}
-
-/* === MENUS === */
-QMenu {
-    background-color: #2b2b2b;
-    border: 1px solid #444444;
-    padding: 6px 0px;
-    border-radius: 6px;
-}
-
-QMenu::item {
-    padding: 5px 25px 5px 20px;
-}
-
-QMenu::item:selected {
-    background-color: #ff7a1f;
-    color: black;
-}
-
-QMenu::separator {
-    height: 1px;
-    background: #444444;
-    margin: 5px 10px;
-}
-
-/* === PROGRESS BAR (Houdini Gradient) === */
-QProgressBar {
-    border: 1px solid #3a3a45;
-    border-radius: 3px;
-    background-color: #2c2c34;
-    text-align: center;
-    color: #ffffff;
-}
-
-QProgressBar::chunk {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-                                stop:0 #ffb07c, 
-                                stop:0.5 #ff7a1f, 
-                                stop:1 #c45200);
-}
-
-/* === SEPARATORS === */
-/* Remove borders from generic frames, apply only to separators */
-QFrame {
-    border: none;
-}
-QFrame[frameShape=&quot;4&quot;] { /* HLine */
-    border: none;
-    background-color: #444444;
-    max-height: 1px;
-    height: 1px;
-}</string>
-  </property>
-  <layout class="QVBoxLayout" name="verticalLayout_3">
+  
+  
+  <layout class="QHBoxLayout" name="root_layout">
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_8">
-     <item>
-      <widget class="QFrame" name="frame_7">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">QFrame{
-	border-color: rgb(29, 29, 29);
-}</string>
-       </property>
-       <property name="frameShape">
-        <enum>QFrame::Shape::StyledPanel</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Raised</enum>
-       </property>
-       <layout class="QHBoxLayout" name="horizontalLayout_2">
+    <widget class="QFrame" name="sidebar">
+     <property name="minimumSize">
+      <size>
+       <width>280</width>
+       <height>0</height>
+      </size>
+     </property>
+     <property name="maximumSize">
+      <size>
+       <width>280</width>
+       <height>16777215</height>
+      </size>
+     </property>
+     <layout class="QVBoxLayout" name="sidebar_layout">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <property name="leftMargin">
+       <number>20</number>
+      </property>
+      <property name="topMargin">
+       <number>22</number>
+      </property>
+      <property name="rightMargin">
+       <number>20</number>
+      </property>
+      <property name="bottomMargin">
+       <number>18</number>
+      </property>
+      <item>
+       <layout class="QVBoxLayout" name="brand_layout">
+        <property name="spacing">
+         <number>2</number>
+        </property>
         <item>
-         <widget class="QLabel" name="project_lbl">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <bold>true</bold>
-           </font>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
+         <widget class="QLabel" name="app_title">
           <property name="text">
-           <string>Project</string>
-          </property>
-          <property name="alignment">
-           <set>Qt::AlignmentFlag::AlignLeading|Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter</set>
+           <string>Project Launcher</string>
           </property>
          </widget>
         </item>
         <item>
-         <widget class="QComboBox" name="project_combo">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="sizeAdjustPolicy">
-           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="project_btn">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <fontweight>DemiBold</fontweight>
-           </font>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
+         <widget class="QLabel" name="app_subtitle">
           <property name="text">
-           <string>New Project</string>
+           <string>Houdini pipeline</string>
           </property>
          </widget>
         </item>
        </layout>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-     <item>
-      <widget class="QPushButton" name="archive_btn">
-       <property name="enabled">
-        <bool>true</bool>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Archive</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QFrame" name="frame_2">
-     <property name="styleSheet">
-      <string notr="true"/>
-     </property>
-     <property name="frameShape">
-      <enum>QFrame::Shape::HLine</enum>
-     </property>
-     <property name="frameShadow">
-      <enum>QFrame::Shadow::Raised</enum>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_6">
-     <item>
-      <widget class="QFrame" name="frame_5">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">QFrame{
-	border-color: rgb(29, 29, 29);
-}</string>
-       </property>
-       <property name="frameShape">
-        <enum>QFrame::Shape::StyledPanel</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Raised</enum>
-       </property>
-       <layout class="QHBoxLayout" name="horizontalLayout_3">
-        <item>
-         <widget class="QLabel" name="ep_lbl">
-          <property name="enabled">
-           <bool>true</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <bold>true</bold>
-           </font>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
-          <property name="text">
-           <string>Episode</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="episode_combo">
-          <property name="enabled">
-           <bool>false</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="editable">
-           <bool>false</bool>
-          </property>
-          <property name="sizeAdjustPolicy">
-           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="episode_btn">
-          <property name="enabled">
-           <bool>false</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="styleSheet">
-           <string notr="true">font: 700 10pt &quot;Noto Sans Mono&quot;;</string>
-          </property>
-          <property name="text">
-           <string>New Episode</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
-      </widget>
-     </item>
-     <item>
-      <widget class="QFrame" name="frame_6">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">QFrame{
-	border-color: rgb(29, 29, 29);
-}</string>
-       </property>
-       <property name="frameShape">
-        <enum>QFrame::Shape::StyledPanel</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Raised</enum>
-       </property>
-       <layout class="QHBoxLayout" name="horizontalLayout_4">
-        <item>
-         <widget class="QLabel" name="asset_lbl">
-          <property name="enabled">
-           <bool>true</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <bold>true</bold>
-           </font>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
-          <property name="text">
-           <string>Asset</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="asset_type_combo">
-          <property name="enabled">
-           <bool>true</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <bold>false</bold>
-           </font>
-          </property>
-          <property name="sizeAdjustPolicy">
-           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
-          </property>
-          <item>
-           <property name="text">
-            <string>Character</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Environment</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Prop</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Rnd</string>
-           </property>
-          </item>
-          <item>
-           <property name="text">
-            <string>Texture</string>
-           </property>
-          </item>
-         </widget>
-        </item>
-        <item>
-         <widget class="QPushButton" name="asset_btn">
-          <property name="enabled">
-           <bool>true</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
-          <property name="text">
-           <string>New Asset</string>
-          </property>
-         </widget>
-        </item>
-       </layout>
-       <zorder>asset_lbl</zorder>
-       <zorder>asset_btn</zorder>
-       <zorder>asset_type_combo</zorder>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer_3">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_7">
-     <item>
-      <widget class="QFrame" name="frame_4">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">QFrame{
-	border-color: rgb(29, 29, 29);
-}</string>
-       </property>
-       <property name="frameShape">
-        <enum>QFrame::Shape::StyledPanel</enum>
-       </property>
-       <property name="frameShadow">
-        <enum>QFrame::Shadow::Raised</enum>
-       </property>
-       <layout class="QHBoxLayout" name="horizontalLayout">
-        <item>
-         <widget class="QLabel" name="seq_lbl">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="font">
-           <font>
-            <family>Segoe UI</family>
-            <pointsize>11</pointsize>
-            <italic>false</italic>
-            <bold>true</bold>
-           </font>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
-          <property name="text">
-           <string>Sequence</string>
-          </property>
-         </widget>
-        </item>
-        <item>
-         <widget class="QComboBox" name="sequence_combo">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="minimumSize">
-           <size>
-            <width>0</width>
-            <height>34</height>
-           </size>
-          </property>
-          <property name="sizeAdjustPolicy">
-           <enum>QComboBox::SizeAdjustPolicy::AdjustToContents</enum>
-          </property>
-         </widget>
-        </item>
+      </item>
+      <item>
+       <spacer name="brand_space">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+        <property name="sizeType">
+         <enum>QSizePolicy::Policy::Fixed</enum>
+        </property>
+        <property name="sizeHint">
+         <size>
+          <width>20</width>
+          <height>14</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QLabel" name="project_lbl">
+        <property name="text">
+         <string>PROJECT</string>
+        </property>
+        <property name="role" stdset="0">
+         <string>section</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="project_combo">
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>34</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="project_btn">
+        <property name="text">
+         <string>+  New project</string>
+        </property>
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
+        <property name="variant" stdset="0">
+         <string>ghost</string>
+        </property>
+        <property name="toolTip">
+         <string>Create a new project</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="s1">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+        <property name="sizeType">
+         <enum>QSizePolicy::Policy::Fixed</enum>
+        </property>
+        <property name="sizeHint">
+         <size>
+          <width>20</width>
+          <height>10</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QFrame" name="div1">
+        <property name="divider" stdset="0">
+         <bool>true</bool>
+        </property>
+        <property name="frameShape">
+         <enum>QFrame::Shape::HLine</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="ep_lbl">
+        <property name="text">
+         <string>EPISODE</string>
+        </property>
+        <property name="role" stdset="0">
+         <string>section</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="episode_combo">
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>34</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="episode_btn">
+        <property name="text">
+         <string>+  New episode</string>
+        </property>
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
+        <property name="variant" stdset="0">
+         <string>ghost</string>
+        </property>
+        <property name="toolTip">
+         <string>Create an episode in this project</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="seq_lbl">
+        <property name="text">
+         <string>SEQUENCE</string>
+        </property>
+        <property name="role" stdset="0">
+         <string>section</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="sequence_combo">
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>34</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="seq_btns">
+        <property name="spacing">
+         <number>8</number>
+        </property>
         <item>
          <widget class="QPushButton" name="sequence_btn">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
           <property name="text">
-           <string>New Sequence</string>
+           <string>+  Sequence</string>
+          </property>
+          <property name="cursor">
+           <cursorShape>PointingHandCursor</cursorShape>
+          </property>
+          <property name="variant" stdset="0">
+           <string>ghost</string>
+          </property>
+          <property name="toolTip">
+           <string>Create a sequence</string>
           </property>
          </widget>
         </item>
         <item>
          <widget class="QPushButton" name="shot_btn">
-          <property name="enabled">
-           <bool>true</bool>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="styleSheet">
-           <string notr="true"/>
-          </property>
           <property name="text">
-           <string>New Shot</string>
+           <string>+  Shot</string>
+          </property>
+          <property name="cursor">
+           <cursorShape>PointingHandCursor</cursorShape>
+          </property>
+          <property name="variant" stdset="0">
+           <string>ghost</string>
+          </property>
+          <property name="toolTip">
+           <string>Create a shot in the selected sequence</string>
           </property>
          </widget>
         </item>
        </layout>
-      </widget>
-     </item>
-     <item>
-      <spacer name="horizontalSpacer_4">
-       <property name="orientation">
-        <enum>Qt::Orientation::Horizontal</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>40</width>
-         <height>20</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QFrame" name="frame_8">
-     <property name="styleSheet">
-      <string notr="true"/>
-     </property>
-     <property name="frameShape">
-      <enum>QFrame::Shape::HLine</enum>
-     </property>
-     <property name="frameShadow">
-      <enum>QFrame::Shadow::Raised</enum>
-     </property>
-    </widget>
-   </item>
-   <item>
-    <layout class="QVBoxLayout" name="verticalLayout">
-     <item>
-      <layout class="QHBoxLayout" name="horizontalLayout_9">
-       <item>
-        <widget class="QLineEdit" name="search_lnEdit">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>120</width>
-           <height>34</height>
-          </size>
-         </property>
-         <property name="styleSheet">
-          <string notr="true"/>
-         </property>
-         <property name="placeholderText">
-          <string>Search...</string>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <spacer name="horizontalSpacer_5">
-         <property name="orientation">
-          <enum>Qt::Orientation::Horizontal</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>40</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-      </layout>
-     </item>
-     <item>
-      <widget class="QTreeView" name="task_tree">
-       <property name="font">
-        <font>
-         <family>Segoe UI</family>
-         <pointsize>11</pointsize>
-         <italic>false</italic>
-         <bold>false</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="alternatingRowColors">
-        <bool>true</bool>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <layout class="QHBoxLayout" name="horizontalLayout_10">
-       <item>
-        <widget class="QLabel" name="proj_size_label">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="styleSheet">
-          <string notr="true"/>
-         </property>
+      </item>
+      <item>
+       <widget class="QLabel" name="asset_lbl">
+        <property name="text">
+         <string>ASSET TYPE</string>
+        </property>
+        <property name="role" stdset="0">
+         <string>section</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QComboBox" name="asset_type_combo">
+        <property name="minimumSize">
+         <size>
+          <width>0</width>
+          <height>34</height>
+         </size>
+        </property>
+        <item>
          <property name="text">
-          <string>35.25GB</string>
+          <string>Character</string>
          </property>
-        </widget>
-       </item>
-       <item>
-        <spacer name="horizontalSpacer_2">
-         <property name="orientation">
-          <enum>Qt::Orientation::Horizontal</enum>
+        </item>
+        <item>
+         <property name="text">
+          <string>Environment</string>
          </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>40</width>
-           <height>20</height>
-          </size>
+        </item>
+        <item>
+         <property name="text">
+          <string>Prop</string>
          </property>
-        </spacer>
-       </item>
-      </layout>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QFrame" name="frame">
-     <property name="frameShape">
-      <enum>QFrame::Shape::HLine</enum>
-     </property>
-     <property name="frameShadow">
-      <enum>QFrame::Shadow::Raised</enum>
-     </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Rnd</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Texture</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="asset_btn">
+        <property name="text">
+         <string>+  New asset</string>
+        </property>
+        <property name="cursor">
+         <cursorShape>PointingHandCursor</cursorShape>
+        </property>
+        <property name="variant" stdset="0">
+         <string>ghost</string>
+        </property>
+        <property name="toolTip">
+         <string>Create an asset of this type</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="sidebar_stretch">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+        <property name="sizeHint">
+         <size>
+          <width>20</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QFrame" name="storage_card">
+        <property name="card" stdset="0">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="storage_layout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>14</number>
+         </property>
+         <property name="topMargin">
+          <number>10</number>
+         </property>
+         <property name="rightMargin">
+          <number>14</number>
+         </property>
+         <property name="bottomMargin">
+          <number>12</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="storage_lbl">
+           <property name="text">
+            <string>STORAGE</string>
+           </property>
+           <property name="role" stdset="0">
+            <string>section</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="usage_label">
+           <property name="text">
+            <string>Disk usage</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QProgressBar" name="progressBar">
+           <property name="value">
+            <number>0</number>
+           </property>
+           <property name="textVisible">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="proj_size_label">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="role" stdset="0">
+            <string>muted</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="debug_chBox">
+        <property name="text">
+         <string>Show debug log</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
    <item>
-    <layout class="QVBoxLayout" name="verticalLayout_2">
-     <item>
-      <widget class="QCheckBox" name="debug_chBox">
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Debug Mode</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QTextBrowser" name="log_browser">
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_11">
-     <item>
-      <widget class="QLabel" name="usage_label">
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="text">
-        <string>Disk Usage @ PATH: </string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QProgressBar" name="progressBar">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="minimumSize">
-        <size>
-         <width>0</width>
-         <height>0</height>
-        </size>
-       </property>
-       <property name="maximumSize">
-        <size>
-         <width>16777215</width>
-         <height>16</height>
-        </size>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
-       <property name="value">
-        <number>24</number>
-       </property>
-      </widget>
-     </item>
-    </layout>
+    <widget class="QFrame" name="main_area">
+     <layout class="QVBoxLayout" name="main_layout">
+      <property name="spacing">
+       <number>16</number>
+      </property>
+      <property name="leftMargin">
+       <number>28</number>
+      </property>
+      <property name="topMargin">
+       <number>22</number>
+      </property>
+      <property name="rightMargin">
+       <number>28</number>
+      </property>
+      <property name="bottomMargin">
+       <number>22</number>
+      </property>
+      <item>
+       <layout class="QHBoxLayout" name="header_layout">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <item>
+         <layout class="QVBoxLayout" name="title_layout">
+          <property name="spacing">
+           <number>2</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="page_title">
+            <property name="text">
+             <string>No project</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="page_subtitle">
+            <property name="text">
+             <string>Create or pick a project to get started</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <spacer name="header_stretch">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QLineEdit" name="search_lnEdit">
+          <property name="minimumSize">
+           <size>
+            <width>300</width>
+            <height>36</height>
+           </size>
+          </property>
+          <property name="placeholderText">
+           <string>Search shots, assets, tasks</string>
+          </property>
+          <property name="clearButtonEnabled">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QFrame" name="tree_card">
+        <property name="card" stdset="0">
+         <bool>true</bool>
+        </property>
+        <layout class="QVBoxLayout" name="tree_layout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <property name="leftMargin">
+          <number>14</number>
+         </property>
+         <property name="topMargin">
+          <number>10</number>
+         </property>
+         <property name="rightMargin">
+          <number>10</number>
+         </property>
+         <property name="bottomMargin">
+          <number>10</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="tree_header">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="tree_lbl">
+             <property name="text">
+              <string>TASKS</string>
+             </property>
+             <property name="role" stdset="0">
+              <string>section</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="th">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="tree_hint">
+             <property name="text">
+              <string>Double-click a task to open it in Houdini · right-click for more</string>
+             </property>
+             <property name="role" stdset="0">
+              <string>muted</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QTreeView" name="task_tree">
+           <property name="editTriggers">
+            <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
+           </property>
+           <property name="indentation">
+            <number>18</number>
+           </property>
+           <property name="animated">
+            <bool>true</bool>
+           </property>
+           <property name="uniformRowHeights">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QTextBrowser" name="log_browser">
+        <property name="maximumSize">
+         <size>
+          <width>16777215</width>
+          <height>180</height>
+         </size>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
    </item>
   </layout>
+  
+ 
  </widget>
+ 
+ 
  <resources/>
+ 
+ 
  <connections/>
+ 
+
 </ui>
