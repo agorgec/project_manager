@@ -2,10 +2,9 @@ from PySide6.QtWidgets import QInputDialog, QLineEdit
 from PySide6.QtGui import QCursor
 from hio.hioman import HIOManager
 
-hio = HIOManager()
 
-
-def get_comment():
+def get_comment(hio):
+    hio.reload()
     versions = hio.get_nested_dict(hio.target_keys) or {}
     new_version = f"v{hio.get_next_version(versions)}"
 
@@ -24,11 +23,13 @@ def get_comment():
 
 
 def quick_save():
-    comment = get_comment()
+    # A fresh manager per call picks up the current environment and settings
+    hio = HIOManager()
+    comment = get_comment(hio)
     if comment is None:
         return
     hio.quick_save(comment)
 
 
 def quick_load():
-    hio.quick_load()
+    HIOManager().quick_load()

@@ -1,7 +1,10 @@
 """
-logger_setup.py
+logger.py
 
-This module provides a custom logging setup designed for PySide6 applications.
+This module provides a custom logging setup for Qt applications. It works
+with whichever Qt binding the application already loaded (PyQt6 for the
+launcher, PySide6 inside Houdini), so the two are never mixed in one
+process.
 It includes a handler (`QTextBrowserHandler`) that safely redirects log
 messages to a QTextBrowser widget in the GUI, as well as a helper class
 (`LoggerSetup`) to configure both console and GUI logging.
@@ -11,11 +14,11 @@ Features:
 - Redirect Python `logging` output into a QTextBrowser widget.
 - Automatically include the current system username in log messages.
 - Configurable log levels (default: INFO).
-- Easy integration into PySide6 applications.
+- Handlers remove themselves when their widget is destroyed.
 
 Example:
     from PySide6.QtWidgets import QTextBrowser
-    from logger_setup import LoggerSetup
+    from utils.logger import LoggerSetup
 
     browser = QTextBrowser()
     logger_setup = LoggerSetup(browser, level=logging.DEBUG)
@@ -25,9 +28,15 @@ Example:
 """
 
 import logging
+import sys
 import weakref
 from getpass import getuser
-from PySide6.QtCore import QObject, Signal, Slot
+
+# Use the binding that is already loaded; default to PySide6 (Houdini).
+if "PyQt6" in sys.modules and "PySide6" not in sys.modules:
+    from PyQt6.QtCore import QObject, pyqtSignal as Signal
+else:
+    from PySide6.QtCore import QObject, Signal
 
 
 class LogEmitter(QObject):
@@ -52,12 +61,12 @@ class QTextBrowserHandler(logging.Handler):
         msg = self.format(record)
         self.emitter.log_signal.emit(msg)
 
-    @Slot()
-    def _on_browser_deleted(self):
-        """Called when the QTextBrowser is deleted."""
+    def _on_browser_deleted(self, *_):
+        """Called when the QTextBrowser is deleted: detach this handler."""
         self._browser_ref = lambda: None  # replace with no-op ref
+        logging.getLogger().removeHandler(self)
 
-    @Slot(str)
+    # Plain method: this handler is not a QObject, so no @Slot decorator
     def _append_to_browser(self, msg: str):
         browser = self._browser_ref()
         if browser is not None:  # still alive
@@ -87,7 +96,14 @@ class LoggerSetup:
             "%(asctime)s [%(levelname)s] [" + user + "]: %(message)s"
         )
 
-        if browser:
+        if browser is not None:
+            # One handler per widget: drop any left over from earlier setups
+            for handler in list(self.logger.handlers):
+                if isinstance(handler, QTextBrowserHandler) and (
+                    handler._browser_ref() is None
+                    or handler._browser_ref() is browser
+                ):
+                    self.logger.removeHandler(handler)
             text_browser_handler = QTextBrowserHandler(browser)
             text_browser_handler.setFormatter(formatter)
             self.logger.addHandler(text_browser_handler)

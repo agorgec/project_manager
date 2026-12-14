@@ -34,11 +34,10 @@ from PyQt6.QtWidgets import (
 from PyQt6 import QtCore, uic
 from PyQt6.QtGui import QIcon, QAction
 
-from launcher.widgets import ComboSetup, TreeSetup
+from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE
 from launcher.dialcontrol import DialogRunner
 from launcher.services import Services
 
-from utils.setman import SettingsManager
 from utils.domain import Job, Episode, Sequence
 from utils.projcontrol import ProjectController
 from utils.logger import LoggerSetup
@@ -262,7 +261,7 @@ class Launcher(QWidget):
 
     def _populate_sequences(self) -> None:
         """Populate sequences depending on whether episode is set."""
-        if hasattr(self.proj_control, "settings"):
+        if self.proj_control.job is not None:
             parent = self.episode.name if self.episode else None
             logging.debug("Populating sequences (parent episode: %s)", parent)
             self._populate_combo("sequences", self.sequence_combo, parent=parent)
@@ -301,23 +300,23 @@ class Launcher(QWidget):
         logging.debug("Setting job for project: %s (path: %s)", project_name, job_path)
 
         try:
-            self.proj_control.settings = SettingsManager(job_path).load()
-            logging.debug("Loaded settings: %s", self.proj_control.settings)
-
-            fps = self.proj_control.settings.get("fps")
-            episodic = self.proj_control.settings.get("episodic")
-            logging.debug("Parsed settings -> fps: %s, episodic: %s", fps, episodic)
-
-            job = Job(project_name, fps, episodic)
-            logging.debug("Created Job instance: %s", job)
-
-            self.proj_control.set_job(job)
-            logging.debug("Job successfully set in proj_control.")
-
+            # set_job loads the settings; read fps/episodic from them after
+            self.proj_control.set_job(Job(project_name, None, False))
+            settings = self.proj_control.settings
+            job = self.proj_control.job
+            job.fps = settings.get("fps")
+            job.episodic = bool(settings.get("episodic", False))
+            logging.debug("Job set: %s", job)
             return job
 
         except Exception as e:
             logging.exception("Failed to set job for project '%s': %s", project_name, e)
+            self.proj_control.job = None
+            self.proj_control.job_path = None
+            self.proj_control.settings = {}
+            QMessageBox.warning(
+                self, "Cannot open project", f"Project '{project_name}': {e}"
+            )
             return None
 
     def _set_episode(self):
@@ -421,19 +420,43 @@ class Launcher(QWidget):
             msg.setIcon(QMessageBox.Icon.Warning)
             msg.setWindowTitle("Confirm Task Omission")
             msg.setText("Are you sure you want to omit the selected component?")
-            msg.setInformativeText("This action cannot be undone.")
+            msg.setInformativeText(
+                "Its folders will be moved to the project's _archive folder."
+            )
             msg.setStandardButtons(
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
             msg.setDefaultButton(QMessageBox.StandardButton.No)
             result = msg.exec()
             if result == QMessageBox.StandardButton.Yes:
-                logging.debug("Item omitted: %s", item.text())
-                self.proj_control.omit(item.text())
+                key_path = self._key_path(item)
+                try:
+                    archive = self.proj_control.omit(key_path)
+                except Exception as e:
+                    logging.exception("Omit failed for %s", key_path)
+                    QMessageBox.critical(self, "Omit failed", str(e))
+                else:
+                    logging.info(
+                        "Omitted %s; folders archived to %s",
+                        "/".join(key_path),
+                        archive,
+                    )
+                self._update_episodic_ui()
                 self._populate_episodes()
+                self._populate_sequences()
                 self.tree_setter.reload()
             else:
                 logging.debug("Omit cancelled for item: %s", item.text())
+
+    @staticmethod
+    def _key_path(item) -> list[str]:
+        """Full settings key path of a tree item, root first."""
+        keys = []
+        while item is not None:
+            keys.append(item.data(KEY_ROLE) or item.text())
+            item = item.parent()
+        keys.reverse()
+        return keys
 
     # ------------------------------------------
     # Properties
@@ -441,6 +464,4 @@ class Launcher(QWidget):
     @property
     def is_episodic(self) -> bool:
         """Return True if project settings indicate episodic structure."""
-        if hasattr(self.proj_control, "settings"):
-            return bool(self.proj_control.settings.get("episodic", False))
-        return False
+        return bool(self.proj_control.settings.get("episodic", False))

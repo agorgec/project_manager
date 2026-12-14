@@ -1,11 +1,12 @@
 """
 Main application entry point for the Project Launcher.
 
-This script initializes a PyQt6 application, applies a modern dark
-theme using the `qtmodern` library, loads the root project path from
-the `PROJECTS` environment variable, and launches the `Launcher` window.
-The window is wrapped in a `qtmodern` ModernWindow for a polished UI
-and is automatically centered on the user's primary screen.
+This script initializes a PyQt6 application, loads the root project path
+from the `PROJECTS` environment variable, and launches the `Launcher`
+window centered on the user's primary screen.
+
+PyQt6 aborts the process on an exception raised inside a slot; the
+exception hook installed here logs it and shows a message instead.
 
 Functions:
     center_window(window):
@@ -16,9 +17,11 @@ Functions:
         main application window, and starts the event loop.
 """
 
+import logging
 import os
 import sys
-from PyQt6.QtWidgets import QApplication
+import traceback
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from launcher.launcher import Launcher
 
@@ -40,14 +43,24 @@ def center_window(window):
     window.move(window_geometry.topLeft())
 
 
+def _excepthook(exc_type, exc, tb):
+    """Log unexpected errors and show them instead of aborting the app."""
+    logging.error("Unhandled error", exc_info=(exc_type, exc, tb))
+    if QApplication.instance() is not None:
+        details = "".join(traceback.format_exception(exc_type, exc, tb))
+        box = QMessageBox(QMessageBox.Icon.Critical, "Unexpected error", str(exc))
+        box.setDetailedText(details)
+        box.exec()
+
+
 def main():
     """
     Application entry point.
 
-    Initializes the QApplication, creates and styles the main window,
-    wraps it with a qtmodern ModernWindow, centers it on the screen,
-    and starts the event loop.
+    Initializes the QApplication, creates the main window, centers it on
+    the screen, and starts the event loop.
     """
+    sys.excepthook = _excepthook
     app = QApplication(sys.argv)
 
     # Load root path from environment
@@ -63,7 +76,7 @@ def main():
     center_window(win)
 
     # Start event loop
-    app.exec()
+    sys.exit(app.exec())
 
 
 if __name__ == "__main__":
