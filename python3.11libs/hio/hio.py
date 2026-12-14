@@ -329,6 +329,10 @@ class HIO(QDialog):
         delegate = SingleColumnEditDelegate(editable_column=1)
         self.ui.version_tree.setItemDelegate(delegate)
 
+        try:
+            self.hio.reload()  # pick up versions saved by other sessions
+        except Exception:
+            self.logger.exception("Could not reload settings")
         self.populate_version_tree()
 
         self.ui.version_tree.setRootIsDecorated(True)
@@ -512,5 +516,7 @@ def show() -> None:
     """Show the HIO dialog inside Houdini's Qt main window."""
     dialog = HIO()
     dialog.setParent(hou.qt.mainWindow(), QtCore.Qt.Window)
+    # Free the dialog (and its log handler) when it is closed
+    dialog.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose, True)
     dialog.setWindowFlag(QtCore.Qt.WindowType.WindowStaysOnTopHint, True)
     dialog.show()

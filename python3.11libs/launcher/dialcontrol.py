@@ -1,5 +1,5 @@
 """
-dialogs.py
+dialcontrol.py
 
 This module defines the dialog system for creating and managing project
 entities (Projects, Episodes, Sequences, Shots, and Assets) within the launcher.
@@ -21,10 +21,11 @@ This module assumes the existence of:
 
 import logging
 from contextlib import contextmanager
-from PyQt6.QtWidgets import QDialog, QComboBox
+from PyQt6.QtWidgets import QDialog, QComboBox, QMessageBox
 from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6 import QtCore, uic
 from utils.domain import Job, Episode, Sequence, Shot, Asset
+from utils.projcontrol import NAME_PATTERN
 
 
 class BaseDialog(QDialog):
@@ -163,11 +164,23 @@ class DialogRunner:
         getattr(dialog, name_attr).setValidator(DialogRunner.get_name_validator())
 
         # Run the dialog event loop
-        if dialog.exec():
-            logging.debug("Dialog accepted: %s", dialog_cls.__name__)
-            on_accept(dialog)
-        else:
+        if not dialog.exec():
             logging.debug("Dialog cancelled: %s", dialog_cls.__name__)
+            return
+
+        logging.debug("Dialog accepted: %s", dialog_cls.__name__)
+        name = getattr(dialog, name_attr).text().strip()
+        if not name:
+            self._show_error("Please enter a name.")
+            return
+        try:
+            on_accept(dialog)
+        except Exception as e:  # show the problem instead of crashing the app
+            logging.exception("Failed in %s", dialog_cls.__name__)
+            self._show_error(str(e))
+
+    def _show_error(self, text: str) -> None:
+        QMessageBox.critical(self.launcher, "Could not create", text)
 
     # --------- Project --------- #
     def show_project_dialog(self):
@@ -185,8 +198,13 @@ class DialogRunner:
 
             # Create Job domain object
             new_project = Job(text, fps_val, episodic)
-            self.launcher.proj_control.set_job(new_project)
-            self.launcher.proj_control.create_job()
+            try:
+                self.launcher.proj_control.set_job(new_project)
+                self.launcher.proj_control.create_job()
+            except Exception:
+                # Point the controller back at the project shown in the combo
+                self.launcher.on_project_changed()
+                raise
 
             # Update combo box without emitting signals
             with block_signals(self.launcher.project_combo):
@@ -270,7 +288,7 @@ class DialogRunner:
             logging.debug("Creating Shot: name=%s, range=%s-%s", text, start, end)
 
             # Create Shot domain object
-            shot = Shot(text, frange)
+            shot = Shot(text, frange)  # frange is validated by the controller
             self.launcher.proj_control.create_shot(
                 shot, self.launcher.sequence, self.launcher.episode
             )
@@ -352,11 +370,12 @@ class DialogRunner:
     @staticmethod
     def get_name_validator():
         """
-        Return a validator ensuring that names only contain
-        alphanumeric characters, underscores, and periods.
+        Return a validator ensuring that names only contain letters, digits
+        and underscores, and start with a letter or digit (so "." and ".."
+        cannot be entered).
 
         Returns:
             QRegularExpressionValidator: The validator for line edits.
         """
         logging.debug("Creating name validator for alphanumeric + underscore")
-        return QRegularExpressionValidator(QtCore.QRegularExpression("[a-zA-Z0-9_.]+"))
+        return QRegularExpressionValidator(QtCore.QRegularExpression(NAME_PATTERN))

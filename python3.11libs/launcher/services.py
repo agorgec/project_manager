@@ -6,12 +6,16 @@ project-related tasks in the launcher UI.
 """
 
 import logging
+import os
 from pathlib import Path
 import shutil
 from datetime import datetime
 import subprocess
 
 from PyQt6 import QtCore
+from PyQt6.QtWidgets import QMessageBox
+
+
 class Services:
     """
     A utility/service class for:
@@ -36,7 +40,11 @@ class Services:
     def _calc_available_space(self):
         """Calculate available disk space and update the usage bar."""
         logging.debug("Calculating available disk space at %s", self.launcher.root_path)
-        usage = shutil.disk_usage(self.launcher.root_path)
+        try:
+            usage = shutil.disk_usage(self.launcher.root_path)
+        except OSError as e:
+            logging.error("Cannot read disk usage of %s: %s", self.launcher.root_path, e)
+            return
         percentage = int(usage.used / usage.total * 100)
         free_gb = usage.free / (1024**3)
 
@@ -56,7 +64,7 @@ class Services:
         """Calculate current project folder size and update the UI label."""
         self.launcher.proj_size_label.clear()
 
-        if hasattr(self.launcher.proj_control, "job"):
+        if self.launcher.proj_control.job is not None:
             job_path = self.launcher.proj_control.job_path
             logging.debug("Calculating project usage for %s", job_path)
 
@@ -92,58 +100,60 @@ class Services:
     # ---------------------- Houdini Launcher ---------------------- #
 
     def launch_houdini(self):
-            """Launch Houdini with project and shot environment variables set."""
-            logging.debug("Launching Houdini...")
+        """Launch Houdini in a new tmux window with project/shot variables set."""
+        logging.debug("Launching Houdini...")
 
-            index = self.launcher.task_tree.currentIndex()
-            if not index.isValid():
-                return
+        index = self.launcher.task_tree.currentIndex()
+        if not index.isValid():
+            return
 
-            item = self.launcher.tree_setter.model.itemFromIndex(index)
+        item = self.launcher.tree_setter.model.itemFromIndex(index)
+        if item.text() not in self.launcher.tree_setter.DEFAULT_TASKS:
+            logging.debug("Selected item is not a valid DEFAULT_TASK")
+            return
 
-            if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
-                project_path = str(self.launcher.proj_control.job_path)
-                shot_path = self.namespace_from_browser()
+        shot_path = self.namespace_from_browser()
+        if not shot_path:
+            return
 
-                if shot_path:
-                    project_env = {
-                        "PROJECT_PATH": project_path,
-                        "SHOT_PATH": f"{project_path}/{shot_path}/{item.text()}",
-                        "SHOT": "_".join(shot_path.split("/")[1:]),
-                    }
+        project_path = str(self.launcher.proj_control.job_path)
+        project_env = {
+            "PROJECT_PATH": project_path,
+            "SHOT_PATH": f"{project_path}/{shot_path}/{item.text()}",
+            "SHOT": "_".join(shot_path.split("/")[1:]),
+        }
 
-                    # 1. CONSTRUCT ENVIRONMENT STRING (Fish Syntax)
-                    # Instead of setting tmux global vars, we prepend them to the command.
-                    # Fish uses: set -x KEY 'value';
-                    env_cmds = []
-                    for key, value in project_env.items():
-                        # We wrap value in quotes to handle spaces safely
-                        env_cmds.append(f"set -x {key} '{value}'")
+        if not shutil.which("tmux"):
+            QMessageBox.warning(
+                self.launcher, "Cannot launch Houdini", "tmux was not found on PATH."
+            )
+            return
 
-                    env_setup = "; ".join(env_cmds)
+        # Build an argument list (no shell string), so quotes, spaces or $ in
+        # paths cannot break the command. Variables go in with tmux's -e
+        # option (tmux 3.0+); fish then runs houdini_env and houdini.
+        win_name = f"Houdini-{datetime.now().strftime('%H:%M:%S')}"
+        cmd = ["tmux", "new-window", "-n", win_name]
+        for key, value in project_env.items():
+            cmd += ["-e", f"{key}={value}"]
+        cmd += ["fish", "-c", "houdini_env; houdini; exec fish"]
 
-                    # 2. DEFINE THE EXECUTION COMMAND
-                    # This combines: Env vars -> Conda Activate -> Run Houdini -> Keep open
-                    # Note: 'houdini' works if it's in your PATH. If not, use full path /opt/hfs.../bin/houdini
-                    cmd_string = f"{env_setup}; houdini_env; houdini; exec fish"
-
-                    # 3. LAUNCH TMUX WINDOW
-                    timestamp = datetime.now().strftime('%H:%M:%S')
-                    win_name = f"Houdini-{timestamp}"
-
-                    logging.debug(f"Running command: {cmd_string}")
-
-                    subprocess.Popen([
-                        "tmux",
-                        "new-window",
-                        "-n", win_name,
-                        # We pass the whole chain as one argument to fish
-                        f"fish -c \"{cmd_string}\""
-                    ])
-
-                    logging.debug("Houdini launched in new tmux window")
-            else:
-                logging.debug("Selected item is not a valid DEFAULT_TASK")
+        logging.debug("Running command: %s", cmd)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            logging.exception("Failed to start tmux")
+            QMessageBox.warning(self.launcher, "Cannot launch Houdini", str(e))
+            return
+        if result.returncode != 0:
+            logging.error("tmux failed: %s", result.stderr.strip())
+            QMessageBox.warning(
+                self.launcher,
+                "Cannot launch Houdini",
+                result.stderr.strip() or "tmux new-window failed.",
+            )
+            return
+        logging.debug("Houdini launched in new tmux window")
 
     # ---------------------- File Manager ---------------------- #
 
@@ -179,14 +189,18 @@ class Services:
         logging.debug("Resolved path to open: %s", path)
 
         # Try common Linux file managers, fallback to xdg-open
-        for fm in ("nautilus", "dolphin", "thunar", "nemo", "pcmanfm"):
+        candidates = ["nautilus", "dolphin", "thunar", "nemo", "pcmanfm", "xdg-open"]
+        for fm in candidates:
             if shutil.which(fm):
                 logging.debug("Opening with file manager: %s", fm)
-                subprocess.Popen([fm, path])
+                try:
+                    subprocess.Popen([fm, path])
+                except OSError as e:
+                    logging.error("Could not start %s: %s", fm, e)
+                    continue
                 return
 
-        logging.debug("No specific file manager found, using xdg-open fallback")
-        subprocess.Popen(["xdg-open", path])
+        QMessageBox.warning(self.launcher, "Cannot open folder", "No file manager found.")
 
     # ---------------------- Static Utilities ---------------------- #
 
@@ -215,7 +229,16 @@ class Services:
     def get_folder_size(path: str) -> int:
         """Recursively calculate total folder size in bytes."""
         logging.debug("Calculating folder size for %s", path)
-        total_size = sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file())
+        total_size = 0
+        # Files can vanish or be unreadable mid-scan; skip them instead of
+        # raising inside the timer callback.
+        for root, _dirs, files in os.walk(path, onerror=lambda e: None):
+            for name in files:
+                try:
+                    st = os.lstat(os.path.join(root, name))
+                except OSError:
+                    continue
+                total_size += st.st_size
         logging.debug("Folder size at %s: %d bytes", path, total_size)
         return total_size
 

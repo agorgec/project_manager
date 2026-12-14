@@ -95,6 +95,11 @@ class ComboSetup:
         self.combo.setStyleSheet(current + extra)
 
 
+# Item data role holding the real settings key of a tree item (the display
+# text may be capitalized), used to build an exact key path for Omit.
+KEY_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
+
+
 class TreeSetup:
     """
     Configure and populate a QTreeView based on project settings.
@@ -177,6 +182,7 @@ class TreeSetup:
                 key.capitalize() if key in ("episodes", "sequences", "assets") else key
             )
             key_item = QStandardItem(str(display_key))
+            key_item.setData(key, KEY_ROLE)
 
             # Assign role: prefer child's explicit user_role, else inherit from parent
             user_role = value.get("user_role") if isinstance(value, dict) else None
@@ -216,10 +222,14 @@ class TreeSetup:
         logging.debug("Reloading task tree model")
         self.model.clear()
 
-        if hasattr(self.launcher.proj_control, "job"):
+        if self.launcher.proj_control.job is not None:
             job_path = self.launcher.proj_control.job_path
             logging.debug("Loading settings from job path: %s", job_path)
-            updated_settings = SettingsManager(job_path).load()
+            try:
+                updated_settings = SettingsManager(job_path).load()
+            except Exception:
+                logging.exception("Could not read settings for %s", job_path)
+                updated_settings = {}
             self.launcher.proj_settings = updated_settings
 
             tasks = {}

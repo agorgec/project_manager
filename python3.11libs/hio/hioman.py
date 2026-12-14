@@ -37,13 +37,14 @@ class HIOManager:
     """
 
     HIP_EXTENSION: str = ".hiplc"
-    PROJECT_PATH: Path = Path(os.getenv("PROJECT_PATH", "."))
 
     # ------------------------------------------------------------------
     # Initialization
     # ------------------------------------------------------------------
     def __init__(self) -> None:
         """Initialize state, load settings, and set up helpers."""
+        # Read at construction (not import) so a new manager sees current env
+        self.PROJECT_PATH: Path = Path(os.getenv("PROJECT_PATH", "."))
         self.sm = SettingsManager(self.PROJECT_PATH)
         self.settings = self.sm.load()
         self.fs = FilesystemManager()
@@ -85,7 +86,10 @@ class HIOManager:
             self.fs.create_paths(paths)
 
             # Ensure settings tree exists for this branch path
-            self._update_settings(self.settings, self.target_keys)
+            with self.sm.locked() as settings:
+                if self._get_nested(settings, self.target_keys) is None:
+                    self._update_settings(settings, self.target_keys)
+                self.settings = settings
             logging.debug("Branch structure initialized at %s", self.branch_path)
 
     # ------------------------------------------------------------------
@@ -102,16 +106,14 @@ class HIOManager:
         logging.debug("Computed next version: v%s", next_v)
         return next_v
 
-    def _get_file_timestamp(self, path: Path) -> tuple[str, str]:
-        """Return (date, time) strings for the given file path (creation time if available)."""
-        stat = path.stat()
-        ts = getattr(stat, "st_birthtime", stat.st_ctime)
-        dt = datetime.fromtimestamp(ts)
-        return dt.strftime("%d-%m-%Y"), dt.strftime("%H:%M:%S")
+    def reload(self) -> None:
+        """Re-read settings from disk (other processes may have changed them)."""
+        self.settings = self.sm.load()
 
     def quick_save(self, comment: str = "") -> None:
         """Save the current Houdini session to a new version and update metadata/settings."""
         self._init_branch_structure()
+        self.reload()
 
         versions = self.get_nested_dict(self.target_keys) or {}
         new_version = f"v{self.get_next_version(versions)}"
@@ -124,42 +126,38 @@ class HIOManager:
                 logging.debug("User cancelled first save to v1")
                 return
 
-        # Prepare metadata
-        version_dict = {"Comments": "", "Date": "", "User": "", "Time": "", "Hip": ""}
-
         hip_path = self.branch_path / "hip"
+        os.makedirs(hip_path, exist_ok=True)
         filename = "_".join(
             [self.shot or "unknown", self.branch, self.component or "comp", getuser()]
         )
-        save_path = hip_path / f"{filename}_{new_version}{self.HIP_EXTENSION}"
 
-        # Ensure directory exists
-        os.makedirs(hip_path, exist_ok=True)
+        # Hold the settings lock while picking the version number, saving the
+        # hip file and recording it, so two artists saving to the same branch
+        # cannot both claim the same version. Other processes' changes are
+        # kept because the file is re-read under the lock.
+        with self.sm.locked() as settings:
+            versions = self._get_nested(settings, self.target_keys) or {}
+            new_version = f"v{self.get_next_version(versions)}"
+            save_path = hip_path / f"{filename}_{new_version}{self.HIP_EXTENSION}"
 
-        # Save the hip file
-        self._set_globals()
-        hou.hipFile.save(str(save_path))
-        logging.debug("Hip file saved → %s", save_path)
+            self._set_globals()
+            hou.hipFile.save(str(save_path))
+            logging.debug("Hip file saved → %s", save_path)
 
-        # Update metadata with timestamp + user
-        date, time = self._get_file_timestamp(save_path)
-        version_dict.update(
-            {
+            now = datetime.now()
+            version_dict = {
                 "Comments": comment,
-                "Date": date,
+                "Date": now.strftime("%d-%m-%Y"),
                 "User": getuser(),
-                "Time": time,
+                "Time": now.strftime("%H:%M:%S"),
                 "Hip": str(save_path),
             }
-        )
+            self._update_settings(
+                settings, list(self.target_keys) + [new_version], version_dict
+            )
+            self.settings = settings
 
-        # Persist metadata into settings
-        for k, v in version_dict.items():
-            target_items = list(self.target_keys) + [new_version, k]
-            self._update_settings(self.settings, target_items, v)
-
-        # Persist settings to disk
-        self.sm.save(self.settings)
         logging.debug("New version %s saved and settings updated", new_version)
 
     def load_version(self, version_key: str, mode: bool = True) -> None:
@@ -169,6 +167,7 @@ class HIOManager:
             if event_type == hou.hipFileEventType.BeforeLoad:
                 hou.setUpdateMode(hou.updateMode.Manual)
 
+        self.reload()
         versions = self.get_nested_dict(self.target_keys) or {}
         if not versions:
             logging.debug("No versions available to load")
@@ -191,15 +190,17 @@ class HIOManager:
         # Temporarily attach callback to change update mode before load
         if mode:
             hou.hipFile.addEventCallback(scene_event_callback)
-
-        hou.hipFile.load(hip_path, suppress_save_prompt=True)
-        logging.debug("Loaded version %s from %s", version_key, hip_path)
-
-        if scene_event_callback in hou.hipFile.eventCallbacks():
-            hou.hipFile.removeEventCallback(scene_event_callback)
+        try:
+            hou.hipFile.load(hip_path, suppress_save_prompt=True)
+            logging.debug("Loaded version %s from %s", version_key, hip_path)
+        finally:
+            # Always detach, or every later load would switch to Manual mode
+            if scene_event_callback in hou.hipFile.eventCallbacks():
+                hou.hipFile.removeEventCallback(scene_event_callback)
 
     def quick_load(self, mode: bool = True) -> None:
         """Load the latest version (highest numeric vN) for current target_keys."""
+        self.reload()
         versions = self.get_nested_dict(self.target_keys) or {}
         if not versions:
             logging.debug("No versions to load (latest)")
@@ -264,7 +265,11 @@ class HIOManager:
     # ------------------------------------------------------------------
     def get_nested_dict(self, target_items: tuple[str, ...]) -> dict | None:
         """Traverse the loaded settings using the provided path (tuple of keys)."""
-        tmp_dict = self.settings
+        return self._get_nested(self.settings, target_items)
+
+    @staticmethod
+    def _get_nested(settings: dict, target_items) -> dict | None:
+        tmp_dict = settings
         for part in target_items:
             if not isinstance(tmp_dict, dict) or part not in tmp_dict:
                 logging.debug("Nested dict lookup failed at '%s'", part)
@@ -322,6 +327,7 @@ class HIOManager:
     def update_version_comment(self, version: str, comment: str) -> None:
         """Persist the comment text for a version into settings and save."""
         comment_path = list(self.target_keys) + [version, "Comments"]
-        self._update_settings(self.settings, comment_path, comment)
-        self.sm.save(self.settings)
+        with self.sm.locked() as settings:
+            self._update_settings(settings, comment_path, comment)
+            self.settings = settings
         logging.debug("Saved comment for %s to settings", version)
