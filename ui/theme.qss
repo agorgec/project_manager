@@ -52,8 +52,8 @@ QFrame#sidebar QWidget { background-color: transparent; }
 QFrame#sidebar QComboBox,
 QFrame#sidebar QPushButton { background-color: #25262b; }
 QFrame#sidebar QProgressBar { background-color: #2a2c31; }
-QFrame#sidebar QPushButton[variant="ghost"] { background-color: transparent; }
-QFrame#sidebar QPushButton[variant="ghost"]:hover { background-color: rgba(255, 122, 31, 0.08); }
+QFrame#sidebar QPushButton[variant="ghost"]:hover { background-color: #2d2f35; }
+QFrame#sidebar QPushButton[variant="ghost"]:disabled { background-color: transparent; }
 
 QFrame[card="true"] {
     background-color: #1d1e22;
@@ -81,7 +81,6 @@ QLabel[role="section"] {
     color: #8b8f98;
     font-size: 8pt;
     font-weight: 700;
-    letter-spacing: 1px;
     padding-top: 6px;
 }
 QLabel[role="section"]:disabled { color: #4a4d55; }
@@ -120,16 +119,20 @@ QPushButton[variant="primary"]:disabled {
 }
 
 QPushButton[variant="ghost"] {
-    background-color: transparent;
-    border: 1px dashed #3a3d44;
-    color: #b7bac2;
+    background-color: #25262b;
+    border: 1px solid #2e3036;
+    color: #c9ccd3;
 }
 QPushButton[variant="ghost"]:hover {
     border-color: #ff7a1f;
-    color: #ff9a4d;
-    background-color: rgba(255, 122, 31, 0.08);
+    color: #ffffff;
+    background-color: #2d2f35;
 }
-QPushButton[variant="ghost"]:disabled { color: #4a4d55; border-color: #2a2c31; }
+QPushButton[variant="ghost"]:disabled {
+    background-color: transparent;
+    color: #4a4d55;
+    border-color: #26282d;
+}
 
 /* ---------------------------------------------------------------- inputs */
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
@@ -337,3 +340,12 @@ QTreeWidget#version_tree {
     border-radius: 10px;
     padding: 4px;
 }
+
+/* ---------------------------------------------------------------- sidebar scroll */
+QScrollArea#sidebar_scroll {
+    background-color: #1d1e22;
+    border: none;
+    border-right: 1px solid #2e3036;
+}
+QScrollArea#sidebar_scroll > QWidget > QWidget { background-color: #1d1e22; }
+QScrollArea#sidebar_scroll QFrame#sidebar { border-right: none; }
