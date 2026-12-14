@@ -30,6 +30,8 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QMenu,
     QMessageBox,
+    QFrame,
+    QScrollArea,
 )
 from PyQt6 import QtCore, uic
 from PyQt6.QtGui import QIcon, QAction
@@ -117,8 +119,32 @@ class Launcher(QWidget):
 
         logging.debug("UI widgets successfully linked to attributes.")
 
+    def _make_sidebar_scrollable(self):
+        """
+        Put the sidebar in a scroll area, so on short screens (or with large
+        display scaling) it scrolls instead of squashing and cropping.
+        """
+        sidebar = self.findChild(QFrame, "sidebar")
+        root = self.layout()
+        if sidebar is None or root is None:
+            return
+        index = root.indexOf(sidebar)
+        root.removeWidget(sidebar)
+
+        scroll = QScrollArea(self)
+        scroll.setObjectName("sidebar_scroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(
+            QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll.setWidget(sidebar)
+        scroll.setFixedWidth(sidebar.minimumWidth() + 24)
+        root.insertWidget(index, scroll)
+
     def _setup_widgets(self):
         """Initialize logger, combos, tree, and UI elements."""
+        self._make_sidebar_scrollable()
         self.logger = LoggerSetup(self.log_browser).get_logger()
         logging.debug("Logger initialized for log browser.")
 
@@ -268,9 +294,6 @@ class Launcher(QWidget):
         fps = self.proj_control.settings.get("fps")
         if fps:
             details.append(f"{fps:g} fps")
-        creator = self.proj_control.settings.get("creator")
-        if creator:
-            details.append(f"created by {creator}")
         self.page_title.setText(job.name)
         self.page_subtitle.setText("  ·  ".join(details))
 

@@ -39,6 +39,14 @@ def center_window(window):
         return  # Safety check if no screen is available
 
     screen_geometry = screen.availableGeometry()
+
+    # Fit the window to the screen. With display scaling (e.g. 150% on a
+    # 1080p Wayland desktop) the usable area can be smaller than the
+    # window's designed size, which would push parts of it off screen.
+    width = min(window.width(), int(screen_geometry.width() * 0.9))
+    height = min(window.height(), int(screen_geometry.height() * 0.9))
+    window.resize(max(width, window.minimumWidth()), max(height, window.minimumHeight()))
+
     window_geometry = window.frameGeometry()
     window_geometry.moveCenter(screen_geometry.center())
     window.move(window_geometry.topLeft())

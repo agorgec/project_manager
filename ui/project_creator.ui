@@ -20,8 +20,8 @@
   
   <property name="minimumSize">
    <size>
-    <width>1000</width>
-    <height>680</height>
+    <width>760</width>
+    <height>520</height>
    </size>
   </property>
   
@@ -51,14 +51,8 @@
     <widget class="QFrame" name="sidebar">
      <property name="minimumSize">
       <size>
-       <width>280</width>
+       <width>260</width>
        <height>0</height>
-      </size>
-     </property>
-     <property name="maximumSize">
-      <size>
-       <width>280</width>
-       <height>16777215</height>
       </size>
      </property>
      <layout class="QVBoxLayout" name="sidebar_layout">
@@ -126,12 +120,6 @@
       </item>
       <item>
        <widget class="QComboBox" name="project_combo">
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>34</height>
-         </size>
-        </property>
        </widget>
       </item>
       <item>
@@ -188,12 +176,6 @@
       </item>
       <item>
        <widget class="QComboBox" name="episode_combo">
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>34</height>
-         </size>
-        </property>
        </widget>
       </item>
       <item>
@@ -224,12 +206,6 @@
       </item>
       <item>
        <widget class="QComboBox" name="sequence_combo">
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>34</height>
-         </size>
-        </property>
        </widget>
       </item>
       <item>
@@ -283,12 +259,6 @@
       </item>
       <item>
        <widget class="QComboBox" name="asset_type_combo">
-        <property name="minimumSize">
-         <size>
-          <width>0</width>
-          <height>34</height>
-         </size>
-        </property>
         <item>
          <property name="text">
           <string>Character</string>
@@ -477,8 +447,8 @@
          <widget class="QLineEdit" name="search_lnEdit">
           <property name="minimumSize">
            <size>
-            <width>300</width>
-            <height>36</height>
+            <width>220</width>
+            <height>0</height>
            </size>
           </property>
           <property name="placeholderText">
