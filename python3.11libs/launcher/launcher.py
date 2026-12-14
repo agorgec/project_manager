@@ -197,7 +197,8 @@ class Launcher(QWidget):
         self.shot_btn.clicked.connect(self.runner.show_shot_dialog)
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
 
-        self.task_tree.doubleClicked.connect(self.services.launch_houdini)
+        # doubleClicked passes a QModelIndex; launch the selected task
+        self.task_tree.doubleClicked.connect(lambda _index: self.services.launch_houdini())
         self.task_tree.customContextMenuRequested.connect(self._on_context_menu)
 
         self.debug.toggled.connect(self._on_debug_checked)
@@ -430,6 +431,11 @@ class Launcher(QWidget):
 
         logging.debug("Context menu opened on item: %s", item.text())
 
+        open_actions = {}
+        if item.data(QtCore.Qt.ItemDataRole.UserRole) == "task":
+            open_actions = self._add_open_actions(menu, item)
+            menu.addSeparator()
+
         go_to = menu.addAction(f"Go to '{item.text()}'")
 
         omit = None
@@ -443,7 +449,10 @@ class Launcher(QWidget):
             omit = menu.addAction(f"Omit '{item.text()}'")
 
         action = menu.exec(self.task_tree.viewport().mapToGlobal(pos))
-        if action == go_to:
+        if action in open_actions:
+            hip_file, branch = open_actions[action]
+            self.services.launch_houdini(item, hip_file=hip_file, branch=branch)
+        elif action == go_to:
             logging.debug("Go to selected for item: %s", item.text())
             self.services.open_in_file_manager()
         elif omit and action == omit:
@@ -479,6 +488,46 @@ class Launcher(QWidget):
                 self.tree_setter.reload()
             else:
                 logging.debug("Omit cancelled for item: %s", item.text())
+
+    def _add_open_actions(self, menu, item) -> dict:
+        """
+        Add "Open in Houdini" and "Open latest" entries for a task item.
+
+        Returns:
+            dict: QAction -> (hip_file or None, branch or None)
+        """
+        actions = {}
+        # HIO may have saved versions since the tree was loaded
+        try:
+            self.proj_control.settings = self.proj_control.sm.load()
+        except Exception:
+            logging.exception("Could not refresh settings")
+        new = menu.addAction(QIcon(icon_path("task-play.svg")), "Open in Houdini")
+        actions[new] = (None, None)
+
+        latest = self.services.latest_versions(item)
+        if not latest:
+            none = menu.addAction("Open latest version")
+            none.setEnabled(False)
+            none.setToolTip("No versions saved with HIO yet")
+            return actions
+
+        def label(branch, key, data):
+            when = " ".join(x for x in (data.get("Date"), data.get("Time")) if x)
+            who = data.get("User")
+            extra = " · ".join(x for x in (when, who) if x)
+            return f"{branch}  {key}" + (f"   ({extra})" if extra else "")
+
+        if len(latest) == 1:
+            branch, (key, data) = next(iter(latest.items()))
+            act = menu.addAction(f"Open latest version: {label(branch, key, data)}")
+            actions[act] = (data.get("Hip"), branch)
+        else:
+            sub = menu.addMenu("Open latest version")
+            for branch, (key, data) in latest.items():
+                act = sub.addAction(label(branch, key, data))
+                actions[act] = (data.get("Hip"), branch)
+        return actions
 
     @staticmethod
     def _key_path(item) -> list[str]:
