@@ -25,6 +25,7 @@ from PySide6 import QtCore, QtUiTools
 from PySide6.QtGui import QIcon, QRegularExpressionValidator
 
 from utils.logger import LoggerSetup
+from utils.theme import load_stylesheet
 from hio.hioman import HIOManager
 
 import hou
@@ -65,6 +66,7 @@ class HIO(QDialog):
         self.ui = loader.load(ui_path)
 
         self.setWindowTitle("Houdini I/O")
+        self.setStyleSheet(load_stylesheet())
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.ui)

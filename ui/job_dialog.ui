@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
 <ui version="4.0">
  <class>Dialog</class>
  <widget class="QDialog" name="Dialog">
@@ -28,31 +28,12 @@
     <height>180</height>
    </size>
   </property>
-  <property name="font">
-   <font>
-    <family>Noto Sans Mono</family>
-   </font>
-  </property>
   <property name="windowTitle">
    <string>Enter a Job Name</string>
-  </property>
-  <property name="styleSheet">
-   <string notr="true"/>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
     <widget class="QCheckBox" name="episodic_chBox">
-     <property name="font">
-      <font>
-       <family>Noto Sans Mono</family>
-       <pointsize>10</pointsize>
-       <italic>false</italic>
-       <bold>true</bold>
-      </font>
-     </property>
-     <property name="styleSheet">
-      <string notr="true"/>
-     </property>
      <property name="text">
       <string>Episodic</string>
      </property>
@@ -81,12 +62,6 @@
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-        </font>
-       </property>
        <property name="placeholderText">
         <string>Project Name...</string>
        </property>
@@ -104,17 +79,6 @@
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-         <italic>false</italic>
-         <bold>true</bold>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
        <property name="text">
         <string>Fps</string>
        </property>
@@ -131,15 +95,6 @@
          <verstretch>0</verstretch>
         </sizepolicy>
        </property>
-       <property name="font">
-        <font>
-         <family>Noto Sans Mono</family>
-         <pointsize>10</pointsize>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true"/>
-       </property>
        <property name="value">
         <double>24.000000000000000</double>
        </property>
@@ -149,12 +104,6 @@
    </item>
    <item>
     <widget class="QDialogButtonBox" name="buttonBox">
-     <property name="font">
-      <font>
-       <family>Noto Sans Mono</family>
-       <pointsize>10</pointsize>
-      </font>
-     </property>
      <property name="orientation">
       <enum>Qt::Horizontal</enum>
      </property>
@@ -165,7 +114,7 @@
    </item>
   </layout>
  </widget>
- <resources/>
+ <resources />
  <connections>
   <connection>
    <sender>buttonBox</sender>

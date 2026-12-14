@@ -17,6 +17,7 @@ from pathlib import Path
 from PyQt6 import QtWidgets, QtCore
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QIcon
 from utils.setman import SettingsManager
+from utils.theme import icon_path
 
 
 class ComboSetup:
@@ -83,16 +84,8 @@ class ComboSetup:
             logging.debug("No items provided to populate combo for label: %s", label)
 
     def apply_style(self):
-        current = self.combo.styleSheet()
-        extra = (
-            f"QComboBox::down-arrow {{\n"
-            f"image: url({self.UI_FOLDER}/icons/combo.svg); \n"
-            f"width: 10px; \n"
-            f"height: 10px; \n"
-            f"}}\n"
-        )
-
-        self.combo.setStyleSheet(current + extra)
+        """Styling comes from ui/theme.qss; nothing to add per combo."""
+        return
 
 
 # Item data role holding the real settings key of a tree item (the display
@@ -120,34 +113,8 @@ class TreeSetup:
         logging.debug("TreeSetup initialized with launcher: %s", launcher)
 
     def apply_style(self):
-        """
-        Apply custom stylesheet for tree branch icons.
-        """
-        logging.debug("Applying custom stylesheet to task tree")
-        current = self.launcher.task_tree.styleSheet()
-        extra = (
-            f"QTreeView::branch:has-siblings:!adjoins-item {{\n"
-            f"border-image: url({self.launcher.UI_FOLDER}/icons/vline.png) 0;\n"
-            f"}}\n"
-            f"QTreeView::branch:has-siblings:adjoins-item {{\n"
-            f"border-image: url({self.launcher.UI_FOLDER}/icons/branch-more.png) 0;\n"
-            f"}}\n"
-            f"QTreeView::branch:!has-children:!has-siblings:adjoins-item {{\n"
-            f"border-image: url({self.launcher.UI_FOLDER}/icons/branch-end.png) 0;\n"
-            f"}}\n"
-            f"QTreeView::branch:has-children:!has-siblings:closed,\n"
-            f"QTreeView::branch:closed:has-children:has-siblings {{\n"
-            f"border-image: none;\n"
-            f"image: url({self.launcher.UI_FOLDER}/icons/branch-closed.svg);\n"
-            f"}}\n"
-            f"QTreeView::branch:open:has-children:!has-siblings,\n"
-            f"QTreeView::branch:open:has-children:has-siblings {{\n"
-            f"border-image: none;\n"
-            f"image: url({self.launcher.UI_FOLDER}/icons/branch-open.svg);\n"
-            f"}}\n"
-        )
-        self.launcher.task_tree.setStyleSheet(current + extra)
-        logging.debug("Tree stylesheet applied")
+        """Tree styling (branch chevrons, selection) comes from ui/theme.qss."""
+        self.launcher.task_tree.setHeaderHidden(True)
 
     def dict_to_tree_items(self, parent_item, data: dict):
         """
@@ -191,6 +158,11 @@ class TreeSetup:
                 logging.debug("Assigned user_role '%s' to key: %s", user_role, key)
 
             key_item.setEditable(False)
+            if parent_item.parent() is None and parent_item.index().isValid() is False:
+                # Top-level groups (Assets, Episodes, Sequences) in bold
+                font = key_item.font()
+                font.setBold(True)
+                key_item.setFont(font)
             parent_item.appendRow(key_item)
             logging.debug("Added tree item: %s", display_key)
 
@@ -204,14 +176,14 @@ class TreeSetup:
         Args:
             parent_item: Parent QStandardItem node.
         """
-        icon_path = self.launcher.UI_FOLDER / "icons/task.svg"
-        task_icon = QIcon(str(icon_path))
+        task_icon = QIcon(icon_path("task-play.svg"))
 
         for task_name in self.DEFAULT_TASKS:
             task_item = QStandardItem(task_name)
             task_item.setIcon(task_icon)
             task_item.setEditable(False)
             task_item.setData("task", QtCore.Qt.ItemDataRole.UserRole)
+            task_item.setToolTip(f"Double-click to open {task_name} in Houdini")
             parent_item.appendRow(task_item)
             logging.debug("Added default task item: %s", task_name)
 

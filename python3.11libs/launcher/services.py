@@ -56,9 +56,13 @@ class Services:
             percentage,
         )
 
-        # Update progress bar format and value
+        # Update progress bar and the text above it
+        total_gb = usage.total / (1024**3)
         self.launcher.usage_bar.setFormat(f"Free: {free_gb:.1f} GB  (%p%)")
         self.launcher.usage_bar.setValue(percentage)
+        self.launcher.usage_label.setText(
+            f"{free_gb:,.1f} GB free of {total_gb:,.0f} GB"
+        )
 
     def _calc_proj_usage(self):
         """Calculate current project folder size and update the UI label."""
@@ -73,7 +77,7 @@ class Services:
                 "Project size: %s bytes (%s)", size, Services.format_size(size)
             )
 
-            text = f"Project Size: {Services.format_size(size)}"
+            text = f"This project uses {Services.format_size(size)}"
             self.launcher.proj_size_label.setText(text)
         else:
             logging.debug("No job found in proj_control, skipping project usage calc")

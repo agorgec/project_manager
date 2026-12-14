@@ -24,6 +24,7 @@ import traceback
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from launcher.launcher import Launcher
+from utils.theme import load_stylesheet
 
 
 def center_window(window):
@@ -62,6 +63,8 @@ def main():
     """
     sys.excepthook = _excepthook
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")  # consistent base for the stylesheet
+    app.setStyleSheet(load_stylesheet())
 
     # Load root path from environment
     root_path = os.getenv("PROJECTS")
