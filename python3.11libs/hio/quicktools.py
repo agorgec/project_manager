@@ -2,6 +2,8 @@ from PySide6.QtWidgets import QInputDialog, QLineEdit
 from PySide6.QtGui import QCursor
 from hio.hioman import HIOManager
 
+import hou
+
 
 def get_comment(hio):
     hio.reload()
@@ -33,3 +35,9 @@ def quick_save():
 
 def quick_load():
     HIOManager().quick_load()
+
+
+def apply_shot_range():
+    """Shelf tool: set fps and frame range to the current shot's."""
+    if not HIOManager().apply_shot_range():
+        hou.ui.displayMessage("No frame range found for this shot.")

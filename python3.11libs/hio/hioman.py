@@ -322,6 +322,57 @@ class HIOManager:
         )
 
     # ------------------------------------------------------------------
+    # Shot frame range
+    # ------------------------------------------------------------------
+    def shot_range(self) -> tuple[int, int, float | None] | None:
+        """
+        Frame range and fps for the current shot/asset.
+
+        Uses $FSTART/$FEND/$FPS set by the launcher, falling back to the
+        shot's entry in the project settings.
+
+        Returns:
+            (start, end, fps) or None if no range is known.
+        """
+        start, end = os.getenv("FSTART"), os.getenv("FEND")
+        fps = os.getenv("FPS")
+        try:
+            if start and end:
+                return int(start), int(end), float(fps) if fps else None
+        except ValueError:
+            logging.warning("Ignoring invalid FSTART/FEND/FPS: %s %s %s", start, end, fps)
+
+        # target_keys = (..., shot, task, "houdini", branch)
+        shot = self.get_nested_dict(tuple(self.target_keys[:-3])) or {}
+        frange = shot.get("frange")
+        if isinstance(frange, (list, tuple)) and len(frange) == 2:
+            fps_setting = self.settings.get("fps")
+            return int(frange[0]), int(frange[1]), float(fps_setting) if fps_setting else None
+        return None
+
+    def apply_shot_range(self) -> bool:
+        """
+        Set Houdini's fps, frame range and playback range to the shot's.
+
+        Returns:
+            bool: True if a range was applied.
+        """
+        shot_range = self.shot_range()
+        if shot_range is None:
+            logging.debug("No shot frame range to apply")
+            return False
+        start, end, fps = shot_range
+        if fps:
+            hou.setFps(fps)  # before the range, which is kept in frames
+        hou.playbar.setFrameRange(start, end)
+        hou.playbar.setPlaybackRange(start, end)
+        hou.setFrame(start)
+        hou.hscript(f"set -g FSTART = {start}")
+        hou.hscript(f"set -g FEND = {end}")
+        logging.info("Applied shot range %s-%s at %s fps", start, end, fps or "scene")
+        return True
+
+    # ------------------------------------------------------------------
     # Comment updates
     # ------------------------------------------------------------------
     def update_version_comment(self, version: str, comment: str) -> None:
