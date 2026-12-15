@@ -1,14 +1,16 @@
 """
 shotbuilder_sync.py  (runs inside Houdini)
 
-Creates SideFX Shot Builder units for every episode, sequence, shot and
+Creates SideFX Shot Builder units for every sequence, shot and
 environment asset in the launcher's .settings.json, writing the same
 unit layer as SideFX's ``shotbuilder.createUnitLayer`` so the files are exactly what the Shot Builder
 Project panel would make.
 
 - New launcher items       -> new units (shots get their frame range and are
-                              linked to their sequence through __seq__;
-                              sequences to their episode through __episode__).
+                              linked to their sequence through __seq__).
+                              Episodes are only a folder level and get no unit;
+                              episode units made by older versions are marked
+                              deprecated.
 - Items omitted in launcher -> their units are marked deprecated (reversible,
                               nothing is deleted). Only units this sync created
                               are touched; units made by hand are left alone.
@@ -169,6 +171,7 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
             summary["layers"] += _ensure_department_layers(config, unit_type, name,
                                                            up_axis, mpu)
 
+    # "episode" stays managed so units from older versions get deprecated
     managed_types = {"episode", "seq", "shot", "env"}
     gone, back = [], []
     for key, raw in existing.items():
