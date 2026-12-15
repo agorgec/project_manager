@@ -1,0 +1,517 @@
+from pathlib import Path
+from datetime import datetime
+from getpass import getuser
+import logging
+import re
+import shutil
+
+from utils.domain import Job, Episode, Sequence, Shot, Asset
+from utils.setman import SettingsManager
+from utils.fman import FilesystemManager
+from utils.usdproject import USDProject
+
+
+# Names become folder names, so only allow a safe subset: must start with a
+# letter or digit (no ".", "..", hidden folders or empty names).
+NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_]*"
+_NAME_RE = re.compile(rf"^{NAME_PATTERN}$")
+
+# Keys inside a settings node that hold metadata rather than children.
+META_KEYS = ("resolved_paths", "user_role", "frange", "leaf")
+
+ARCHIVE_DIR = "_archive"
+
+
+def validate_name(name: str, what: str = "name") -> str:
+    """
+    Return `name` if it is a safe folder name, otherwise raise ValueError.
+    """
+    if not isinstance(name, str) or not _NAME_RE.match(name):
+        raise ValueError(
+            f"Invalid {what} {name!r}: use letters, digits and underscores, "
+            "starting with a letter or digit."
+        )
+    return name
+
+
+class ProjectController:
+    """
+    Controller for creating and managing project directory structures.
+
+    This class handles creation of jobs, episodes, sequences, shots, and assets,
+    as well as updating the corresponding project settings.
+
+    Attributes:
+        root_path (Path): The root directory for all jobs.
+        job (Job | None): The current job object.
+        job_path (Path | None): Path to the current job directory.
+        sm (SettingsManager | None): Manager for reading/writing job settings.
+        settings (dict): Last known settings of the current job.
+        fs (FilesystemManager): Manager for filesystem operations.
+        subdirs (list[str]): Base subdirectories that mirror the shot tree.
+        asset_subdirs (list[str]): Subdirectories that mirror the asset tree.
+    """
+
+    def __init__(self, root_path: Path, job: Job | None = None):
+        """
+        Initialize a ProjectController.
+
+        Args:
+            root_path (Path): Root directory where projects are stored.
+            job (Job | None): Optional job to initialize immediately.
+        """
+        self.root_path = Path(root_path)
+        self.job: Job | None = None
+        self.job_path: Path | None = None
+        self.sm: SettingsManager | None = None
+        self.settings: dict = {}
+        self.job_template: dict = {}
+        self.component_template: dict = {}
+        self.fs = FilesystemManager()
+
+        # Base directory structure mirrored for every episode/sequence/shot.
+        # The episodes/sequences folder is added per job by `unit_subdirs`.
+        self.subdirs = ["cache", "renders/3d", "renders/comp", "publish"]
+
+        # Default asset subdirectories
+        self.asset_subdirs = [f"{x}/assets" for x in self.subdirs]
+        self.asset_subdirs.append("assets")
+
+        self.set_job(job)
+        logging.debug("Initialized ProjectController with root_path=%s", root_path)
+
+    # ------------------------------------------------------------------
+    # Job
+    # ------------------------------------------------------------------
+    def set_job(self, job: Job | None = None) -> None:
+        """
+        Set the active job and load job templates/settings.
+
+        Args:
+            job (Job | None): The job to set as active.
+        """
+        if job is None:
+            return
+
+        if not job.name or Path(job.name).name != job.name or job.name in (".", ".."):
+            raise ValueError(f"Invalid project name {job.name!r}.")
+        self.job = job
+        self.job_path = self.root_path / job.name
+        self.sm = SettingsManager(self.job_path)
+        self.settings = self.sm.load()
+
+        # Locate templates
+        temps = Path(__file__).parent / ".." / ".." / "templates"
+        self.job_template = self.sm.load_json(temps / "job_template.json")
+        self.component_template = self.sm.load_json(
+            temps / "component_template.json"
+        )
+
+        logging.debug("Set job: %s (path=%s)", job.name, self.job_path)
+
+    def _require_job(self) -> None:
+        if self.job is None or self.sm is None:
+            raise RuntimeError("No project is selected.")
+
+    @property
+    def mode_dir(self) -> str:
+        """Top-level folder for the shot tree: 'episodes' or 'sequences'."""
+        return "episodes" if self.job and self.job.episodic else "sequences"
+
+    @property
+    def unit_subdirs(self) -> list[str]:
+        """Subdirectories mirrored for each episode/sequence/shot of this job."""
+        return self.subdirs + [self.mode_dir]
+
+    def create_job(self) -> None:
+        """
+        Create a new job directory structure with optional episodic mode.
+        """
+        self._require_job()
+        validate_name(self.job.name, "project name")
+        if self.job_path.exists():
+            raise FileExistsError(f"Project '{self.job.name}' already exists.")
+
+        # Ensure correct top-level key in job template (copy, don't mutate)
+        template = dict(self.job_template)
+        template.setdefault(self.mode_dir, {})
+
+        paths = self.fs.resolve_paths(self.job_path, template)
+        self.fs.create_paths(paths)
+        logging.debug("Created job paths: %s", paths)
+
+        with self.sm.locked() as settings:
+            settings.update(
+                {
+                    "creator": getuser(),
+                    "job_name": self.job.name,
+                    "fps": self.job.fps,
+                    "episodic": self.job.episodic,
+                    "up_axis": self.job.up_axis,
+                    "meters_per_unit": self.job.meters_per_unit,
+                }
+            )
+            self.settings = settings
+        logging.debug("Saved job settings for %s", self.job.name)
+
+        self.sync_usd_project()
+
+    # ------------------------------------------------------------------
+    # Episodes / sequences / shots / assets
+    # ------------------------------------------------------------------
+    def create_episode(self, episode: Episode) -> None:
+        """
+        Create an episode directory structure and update settings.
+
+        Args:
+            episode (Episode): The episode to create.
+        """
+        self._require_job()
+        validate_name(episode.name, "episode name")
+        if not self.job.episodic:
+            raise ValueError(f"Project '{self.job.name}' is not episodic.")
+
+        with self.sm.locked() as settings:
+            episodes = settings.setdefault("episodes", {})
+            if episode.name in episodes:
+                raise FileExistsError(f"Episode '{episode.name}' already exists.")
+
+            resolved_paths = [
+                self.job_path / subdir / episode.name for subdir in self.unit_subdirs
+            ]
+            self.fs.create_paths(resolved_paths)
+
+            episodes[episode.name] = {
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "episode",
+            }
+            self.settings = settings
+        logging.debug("Created episode: %s", episode.name)
+
+        self.sync_usd_project()
+
+    def create_sequence(
+        self, sequence: Sequence, episode: Episode | None = None
+    ) -> None:
+        """
+        Create a sequence directory structure and update settings.
+
+        Args:
+            sequence (Sequence): The sequence to create.
+            episode (Episode | None): The parent episode, if episodic.
+        """
+        self._require_job()
+        validate_name(sequence.name, "sequence name")
+        if self.job.episodic and not episode:
+            raise ValueError("Select an episode before creating a sequence.")
+
+        with self.sm.locked() as settings:
+            if episode:
+                parent = settings.setdefault("episodes", {}).get(episode.name)
+                if parent is None:
+                    raise KeyError(f"Episode '{episode.name}' does not exist.")
+                rel = Path(episode.name) / sequence.name
+            else:
+                parent = settings.setdefault("sequences", {})
+                rel = Path(sequence.name)
+
+            if sequence.name in parent:
+                raise FileExistsError(f"Sequence '{sequence.name}' already exists.")
+
+            resolved_paths = [self.job_path / subdir / rel for subdir in self.unit_subdirs]
+            self.fs.create_paths(resolved_paths)
+
+            parent[sequence.name] = {
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "sequence",
+            }
+            self.settings = settings
+        logging.debug("Created sequence: %s", rel)
+
+        self.sync_usd_project()
+
+    def create_shot(
+        self, shot: Shot, sequence: Sequence, episode: Episode | None = None
+    ) -> None:
+        """
+        Create a new shot directory structure and update the project settings.
+
+        Args:
+            shot (Shot): The shot to create.
+            sequence (Sequence): Parent sequence of the shot.
+            episode (Episode | None): Parent episode, if episodic.
+
+        Raises:
+            FileExistsError: If the shot already exists (its version
+                history would otherwise be overwritten).
+        """
+        self._require_job()
+        validate_name(shot.name, "shot name")
+        _validate_frange(shot.frange)
+
+        with self.sm.locked() as settings:
+            if episode:
+                parent = (
+                    settings.get("episodes", {})
+                    .get(episode.name, {})
+                    .get(sequence.name)
+                )
+                rel = Path(episode.name) / sequence.name / shot.name
+            else:
+                parent = settings.get("sequences", {}).get(sequence.name)
+                rel = Path(sequence.name) / shot.name
+
+            if parent is None:
+                raise KeyError(f"Sequence '{sequence.name}' does not exist.")
+            if shot.name in parent:
+                raise FileExistsError(f"Shot '{shot.name}' already exists.")
+
+            base_paths = [self.job_path / subdir / rel for subdir in self.unit_subdirs]
+            resolved_paths = [
+                resolved_path
+                for base in base_paths
+                for resolved_path in self.fs.resolve_paths(
+                    base, self.component_template
+                )
+            ]
+            self.fs.create_paths(resolved_paths)
+
+            parent[shot.name] = {
+                "frange": list(shot.frange),
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "shot",
+                "leaf": True,
+            }
+            self.settings = settings
+        logging.debug("Created shot: %s", rel)
+
+        self.sync_usd_project()
+
+    def create_asset(self, asset: Asset) -> None:
+        """
+        Create an asset directory structure and update settings.
+
+        Args:
+            asset (Asset): The asset to create.
+
+        Raises:
+            FileExistsError: If the asset already exists.
+        """
+        self._require_job()
+        asset_type = validate_name(asset.type.lower(), "asset type")
+        validate_name(asset.name, "asset name")
+        _validate_frange(asset.frange)
+
+        with self.sm.locked() as settings:
+            type_dict = settings.setdefault("assets", {}).setdefault(
+                asset_type, {"user_role": "asset_type"}
+            )
+            if asset.name in type_dict:
+                raise FileExistsError(
+                    f"Asset '{asset_type}/{asset.name}' already exists."
+                )
+
+            resolved_paths = [
+                resolved
+                for base in self.asset_subdirs
+                for resolved in self.fs.resolve_paths(
+                    self.job_path / base / asset_type / asset.name,
+                    self.component_template,
+                )
+            ]
+            self.fs.create_paths(resolved_paths)
+
+            type_dict[asset.name] = {
+                "frange": list(asset.frange),
+                "resolved_paths": [str(path) for path in resolved_paths],
+                "user_role": "asset",
+                "leaf": True,
+            }
+            self.settings = settings
+        logging.debug("Created asset: %s/%s", asset_type, asset.name)
+
+        self.sync_usd_project()
+
+    def get_valid_projects(self) -> list[str]:
+        """
+        Get list of valid projects with settings files.
+
+        Returns:
+            list[str]: Names of valid projects.
+        """
+
+        def has_settings_file(path: Path) -> bool:
+            try:
+                return path.is_dir() and (path / ".settings.json").is_file()
+            except PermissionError:
+                logging.debug("Permission denied when checking settings for %s", path)
+                return False
+
+        try:
+            entries = sorted(self.root_path.iterdir(), key=lambda x: str(x).lower())
+        except OSError as e:
+            logging.error("Cannot list projects in %s: %s", self.root_path, e)
+            return []
+
+        valid_projects = [x.name for x in entries if has_settings_file(x)]
+        logging.debug("Found valid projects: %s", valid_projects)
+        return valid_projects
+
+    # ------------------------------------------------------------------
+    # Omit
+    # ------------------------------------------------------------------
+    def omit(self, key_path: list[str] | tuple[str, ...]) -> Path | None:
+        """
+        Remove a component from the project and archive its folders.
+
+        Folders are moved (not deleted) to
+        `<job>/_archive/<timestamp>_<user>/<original relative path>`, so an
+        omit can be undone by moving them back.
+
+        Args:
+            key_path: Full key path of the component in the settings, e.g.
+                ("sequences", "sq010", "sh010") or ("assets", "prop", "chair").
+                Using the full path (not just the name) means items with the
+                same name in different places are never confused.
+
+        Returns:
+            Path | None: The archive folder used, or None if nothing moved.
+        """
+        self._require_job()
+        key_path = tuple(key_path)
+        if len(key_path) < 2:
+            raise ValueError(f"Refusing to omit top-level key {key_path!r}.")
+
+        job_root = self.job_path.resolve()
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        archive_root = self.job_path / ARCHIVE_DIR / f"{stamp}_{getuser()}"
+        moved_any = False
+
+        with self.sm.locked() as settings:
+            parent = _get_node(settings, key_path[:-1])
+            name = key_path[-1]
+            if not isinstance(parent, dict) or name not in parent:
+                raise KeyError(f"{'/'.join(key_path)} not found in settings.")
+            node = parent[name]
+
+            # Shallowest first: once a parent folder is archived, its
+            # children's folders are gone and are skipped below.
+            all_paths = sorted(
+                set(_collect_resolved_paths(node)), key=lambda p: len(Path(p).parts)
+            )
+            for path_str in all_paths:
+                path = Path(path_str)
+                if not path.is_dir():
+                    logging.debug("Not a directory, skipping: %s", path)
+                    continue
+
+                real = path.resolve()
+                rel = self._safe_relative(real, job_root)
+                if rel is None:
+                    logging.error("Refusing to omit path outside the project: %s", path)
+                    continue
+
+                dest = archive_root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(real), str(dest))
+                moved_any = True
+                logging.debug("Archived %s -> %s", real, dest)
+
+                # Remove the component's own folder if it is now empty
+                container = real.parent
+                if container.name == name and container != job_root:
+                    try:
+                        if not any(container.iterdir()):
+                            container.rmdir()
+                    except OSError:
+                        pass
+
+            del parent[name]
+            _prune_empty(settings, key_path[:-1])
+            self.settings = settings
+
+        logging.debug("Omitted %s", "/".join(key_path))
+        return archive_root if moved_any else None
+
+    @staticmethod
+    def _safe_relative(path: Path, job_root: Path) -> Path | None:
+        """
+        Return `path` relative to `job_root` if it is strictly inside the job
+        and not a protected location, otherwise None.
+        """
+        try:
+            rel = path.relative_to(job_root)
+        except ValueError:
+            return None
+        if len(rel.parts) < 2 or rel.parts[0] == ARCHIVE_DIR:
+            # Never move the job root, a top-level folder, or the archive
+            return None
+        return rel
+
+    def sync_usd_project(self) -> None:
+        """
+        Create or update the job's Shot Builder config (publish/usd/project.json).
+        Units (episodes/sequences/shots/environments) are created from
+        .settings.json inside Houdini by hio.shotbuilder_sync.
+        """
+        try:
+            settings = getattr(self, "settings", None) or {}
+            USDProject(self.job_path).write_config(
+                job_name=self.job.name,
+                fps=settings.get("fps", self.job.fps),
+                episodic=bool(settings.get("episodic", self.job.episodic)),
+                component_template=getattr(self, "component_template", {}) or {},
+            )
+        except Exception:
+            # Never let USD setup block creating folders in the launcher.
+            logging.exception("Failed to update Shot Builder config")
+
+
+
+# ----------------------------------------------------------------------
+# Helpers
+# ----------------------------------------------------------------------
+def _validate_frange(frange) -> None:
+    start, end = frange
+    if start > end:
+        raise ValueError(f"Start frame {start} is after end frame {end}.")
+
+
+def _get_node(settings: dict, key_path) -> dict | None:
+    node = settings
+    for key in key_path:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def _collect_resolved_paths(node) -> list[str]:
+    """All resolved_paths of a node and its children."""
+    if not isinstance(node, dict):
+        return []
+    paths = []
+    for key, value in node.items():
+        if key not in META_KEYS and isinstance(value, dict):
+            paths.extend(_collect_resolved_paths(value))
+    paths.extend(node.get("resolved_paths", []))
+    return paths
+
+
+def _prune_empty(settings: dict, key_path) -> None:
+    """
+    Walk back up `key_path`, removing parents left with no children
+    (only metadata). Never removes top-level sections.
+    """
+    for depth in range(len(key_path), 1, -1):
+        parent = _get_node(settings, key_path[: depth - 1])
+        key = key_path[depth - 1]
+        node = parent.get(key) if isinstance(parent, dict) else None
+        if not isinstance(node, dict):
+            return
+        has_children = any(k not in META_KEYS for k in node)
+        # Episodes/sequences keep their own folders; only prune grouping
+        # nodes such as asset types that have no folders of their own.
+        if has_children or "resolved_paths" in node:
+            return
+        del parent[key]

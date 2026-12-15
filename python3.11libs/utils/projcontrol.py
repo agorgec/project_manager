@@ -8,6 +8,7 @@ import shutil
 from utils.domain import Job, Episode, Sequence, Shot, Asset
 from utils.setman import SettingsManager
 from utils.fman import FilesystemManager
+from utils.usdproject import USDProject
 
 
 # Names become folder names, so only allow a safe subset: must start with a
@@ -146,10 +147,14 @@ class ProjectController:
                     "job_name": self.job.name,
                     "fps": self.job.fps,
                     "episodic": self.job.episodic,
+                    "up_axis": self.job.up_axis,
+                    "meters_per_unit": self.job.meters_per_unit,
                 }
             )
             self.settings = settings
         logging.debug("Saved job settings for %s", self.job.name)
+
+        self.sync_usd_project()
 
     # ------------------------------------------------------------------
     # Episodes / sequences / shots / assets
@@ -182,6 +187,8 @@ class ProjectController:
             }
             self.settings = settings
         logging.debug("Created episode: %s", episode.name)
+
+        self.sync_usd_project()
 
     def create_sequence(
         self, sequence: Sequence, episode: Episode | None = None
@@ -221,6 +228,12 @@ class ProjectController:
             self.settings = settings
         logging.debug("Created sequence: %s", rel)
 
+        # Sequence-level tasks (multi-shot lighting/fx...) get the same
+        # department folders as a shot
+        self.ensure_sequence_tasks(rel)
+
+        self.sync_usd_project()
+
     def create_shot(
         self, shot: Shot, sequence: Sequence, episode: Episode | None = None
     ) -> None:
@@ -238,6 +251,11 @@ class ProjectController:
         """
         self._require_job()
         validate_name(shot.name, "shot name")
+        if shot.name in self.component_template:
+            # Sequence task folders (e.g. sq010/lighting) sit next to the shots
+            raise ValueError(
+                f"Shot name {shot.name!r} is a task name; pick another name."
+            )
         _validate_frange(shot.frange)
 
         with self.sm.locked() as settings:
@@ -275,6 +293,37 @@ class ProjectController:
             }
             self.settings = settings
         logging.debug("Created shot: %s", rel)
+
+        self.sync_usd_project()
+
+    def ensure_sequence_tasks(self, sequence_rel) -> list[Path]:
+        """
+        Create the department (task) folders of a sequence, the same ones a
+        shot gets from component_template.json, e.g. sequences/sq010/lighting
+        and publish/sq010/lighting. Missing folders only, so it is safe to
+        call for sequences made before sequence tasks existed.
+
+        Args:
+            sequence_rel: Sequence path below the episodes/sequences folder,
+                e.g. "sq010" or "ep01/sq010".
+
+        Returns:
+            list[Path]: The folders that were created.
+        """
+        self._require_job()
+        base_paths = [
+            self.job_path / subdir / Path(sequence_rel) for subdir in self.unit_subdirs
+        ]
+        paths = [
+            path
+            for base in base_paths
+            for path in self.fs.resolve_paths(base, self.component_template)
+        ]
+        missing = [path for path in paths if not path.exists()]
+        if missing:
+            self.fs.create_paths(missing)
+            logging.debug("Created sequence task folders: %s", missing)
+        return missing
 
     def create_asset(self, asset: Asset) -> None:
         """
@@ -318,6 +367,8 @@ class ProjectController:
             }
             self.settings = settings
         logging.debug("Created asset: %s/%s", asset_type, asset.name)
+
+        self.sync_usd_project()
 
     def get_valid_projects(self) -> list[str]:
         """
@@ -434,6 +485,25 @@ class ProjectController:
             # Never move the job root, a top-level folder, or the archive
             return None
         return rel
+
+    def sync_usd_project(self) -> None:
+        """
+        Create or update the job's Shot Builder config (publish/usd/project.json).
+        Units (episodes/sequences/shots/environments) are created from
+        .settings.json inside Houdini by hio.shotbuilder_sync.
+        """
+        try:
+            settings = getattr(self, "settings", None) or {}
+            USDProject(self.job_path).write_config(
+                job_name=self.job.name,
+                fps=settings.get("fps", self.job.fps),
+                episodic=bool(settings.get("episodic", self.job.episodic)),
+                component_template=getattr(self, "component_template", {}) or {},
+            )
+        except Exception:
+            # Never let USD setup block creating folders in the launcher.
+            logging.exception("Failed to update Shot Builder config")
+
 
 
 # ----------------------------------------------------------------------

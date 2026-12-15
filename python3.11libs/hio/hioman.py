@@ -51,7 +51,14 @@ class HIOManager:
 
         # Environment-driven defaults
         self.branch: str = os.environ.get("BRANCH", "main")
-        self.shot: str | None = os.getenv("SHOT")
+        # Sequence tasks (TASK_LEVEL=sequence) name their hips after $SEQ;
+        # $SHOT is then only the shot Shot Builder opens on
+        self.task_level: str = os.getenv("TASK_LEVEL", "shot")
+        self.seq: str | None = os.getenv("SEQ")
+        if self.task_level == "sequence" and self.seq:
+            self.shot: str | None = self.seq
+        else:
+            self.shot = os.getenv("SHOT")
         self.shot_path: Path = Path(os.getenv("SHOT_PATH", "."))
         self.branch_path: Path = self.shot_path / "houdini" / self.branch
 
@@ -307,18 +314,32 @@ class HIOManager:
         next_dict = settings.setdefault(key, {})
         self._update_settings(next_dict, target_items[1:], leaf_value)
 
-    def _set_globals(self) -> None:
-        """Propagate shot + branch into OS and Houdini environment."""
-        os.environ["SHOT_PATH"] = str(self.shot_path)
-        hou.putenv("SHOT_PATH", str(self.shot_path))
-        hou.hscript(f'set -g SHOT_PATH = "{str(self.shot_path)}"')
+    @staticmethod
+    def _putenv(name: str, value) -> None:
+        """Set a variable in the OS and Houdini environment."""
+        os.environ[name] = str(value)
+        hou.putenv(name, str(value))
+        hou.hscript(f'set -g {name} = "{value}"')
 
-        os.environ["BRANCH"] = str(self.branch)
-        hou.putenv("BRANCH", str(self.branch))
-        hou.hscript(f'set -g BRANCH = "{self.branch}"')
+    def _set_globals(self) -> None:
+        """Propagate shot/sequence + branch into OS and Houdini environment.
+
+        $SHOT is only changed for shot/asset tasks: for a sequence task it
+        stays the shot Shot Builder is on (set by the launcher)."""
+        self._putenv("SHOT_PATH", self.shot_path)
+        self._putenv("BRANCH", self.branch)
+        self._putenv("TASK_LEVEL", self.task_level)
+        if self.seq:
+            self._putenv("SEQ", self.seq)
+        if self.task_level != "sequence" and self.shot:
+            self._putenv("SHOT", self.shot)
 
         logging.debug(
-            "Environment set: SHOT_PATH=%s BRANCH=%s", self.shot_path, self.branch
+            "Environment set: SHOT_PATH=%s BRANCH=%s TASK_LEVEL=%s SEQ=%s",
+            self.shot_path,
+            self.branch,
+            self.task_level,
+            self.seq,
         )
 
     # ------------------------------------------------------------------

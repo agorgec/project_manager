@@ -15,6 +15,8 @@ import subprocess
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QMessageBox
 
+from utils.usdproject import task_env
+
 
 class Services:
     """
@@ -169,12 +171,32 @@ class Services:
             return
 
         project_path = str(self.launcher.proj_control.job_path)
+        # Make sure older jobs have a Shot Builder config too
+        self.launcher.proj_control.sync_usd_project()
+
+        settings = self.launcher.proj_control.settings
+        # SHOT / SEQ / TASK_LEVEL / FSTART / FEND / FPS for a shot, sequence
+        # or asset task
+        level_env = task_env(
+            settings, self.launcher._key_path(item.parent()), item.text()
+        )
+        if level_env["TASK_LEVEL"] == "sequence":
+            # Sequences made before sequence tasks existed have no task folders
+            try:
+                self.launcher.proj_control.ensure_sequence_tasks(
+                    Path(*shot_path.split("/")[1:])
+                )
+            except OSError:
+                logging.exception("Could not create sequence task folders")
+
         project_env = {
             "PROJECT_PATH": project_path,
+            "HOUDINI_SHOTBUILDER_PROJECT_PATH": f"{project_path}/publish/usd/project.json",
             "SHOT_PATH": f"{project_path}/{shot_path}/{item.text()}",
-            "SHOT": "_".join(shot_path.split("/")[1:]),
+            "UP_AXIS": str(settings.get("up_axis", "Y")),
+            "METERS_PER_UNIT": str(settings.get("meters_per_unit", 1.0)),
         }
-        project_env.update(self.shot_env(item))
+        project_env.update(level_env)
         if branch:
             project_env["BRANCH"] = branch
         if hip_file:
@@ -223,16 +245,14 @@ class Services:
         )
 
     def shot_env(self, task_item) -> dict[str, str]:
-        """Frame range and fps of the task's shot/asset as environment variables."""
-        env = {}
-        frange = self.shot_settings(task_item).get("frange")
-        if isinstance(frange, (list, tuple)) and len(frange) == 2:
-            env["FSTART"] = str(int(frange[0]))
-            env["FEND"] = str(int(frange[1]))
-        fps = self.launcher.proj_control.settings.get("fps")
-        if fps:
-            env["FPS"] = f"{float(fps):g}"
-        return env
+        """Frame range and fps of the task's shot/asset/sequence as environment
+        variables (a sequence spans all of its shots)."""
+        env = task_env(
+            self.launcher.proj_control.settings,
+            self.launcher._key_path(task_item.parent()),
+            task_item.text(),
+        )
+        return {k: v for k, v in env.items() if k in ("FSTART", "FEND", "FPS")}
 
     # ---------------------- File Manager ---------------------- #
 

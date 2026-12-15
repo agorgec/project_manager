@@ -333,12 +333,15 @@ class Launcher(QWidget):
         logging.debug("Setting job for project: %s (path: %s)", project_name, job_path)
 
         try:
-            # set_job loads the settings; read fps/episodic from them after
+            # set_job loads the settings; read fps/episodic/units from them after.
+            # Jobs made before up_axis/meters_per_unit existed default to Y / 1.0
             self.proj_control.set_job(Job(project_name, None, False))
             settings = self.proj_control.settings
             job = self.proj_control.job
             job.fps = settings.get("fps")
             job.episodic = bool(settings.get("episodic", False))
+            job.up_axis = settings.get("up_axis", "Y")
+            job.meters_per_unit = settings.get("meters_per_unit", 1.0)
             logging.debug("Job set: %s", job)
             return job
 

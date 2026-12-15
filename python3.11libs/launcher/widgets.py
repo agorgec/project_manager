@@ -140,10 +140,23 @@ class TreeSetup:
             self._add_leaf_tasks(parent_item)
             return
 
+        # Sequences have their own (multi-shot) tasks next to their shots
+        is_sequence = data.get("user_role") == "sequence"
+        if is_sequence:
+            logging.debug("Adding sequence tasks under: %s", parent_item.text())
+            self._add_leaf_tasks(parent_item, level="sequence")
+
         for key, value in data.items():
             if key in ("resolved_paths", "user_role"):
                 logging.debug("Skipping metadata key: %s", key)
                 continue  # skip metadata
+
+            if is_sequence and not (
+                isinstance(value, dict) and value.get("user_role")
+            ):
+                # Versions HIO saved for a sequence task (sq010/lighting/...)
+                logging.debug("Skipping sequence task data: %s", key)
+                continue
 
             display_key = (
                 key.capitalize() if key in ("episodes", "sequences", "assets") else key
@@ -169,12 +182,13 @@ class TreeSetup:
             # Recurse into children
             self.dict_to_tree_items(key_item, value)
 
-    def _add_leaf_tasks(self, parent_item):
+    def _add_leaf_tasks(self, parent_item, level: str = "shot"):
         """
         Helper to add default tasks as children with icons and role.
 
         Args:
             parent_item: Parent QStandardItem node.
+            level: "shot" (shots/assets) or "sequence" (multi-shot tasks).
         """
         task_icon = QIcon(icon_path("task-play.svg"))
 
@@ -183,7 +197,13 @@ class TreeSetup:
             task_item.setIcon(task_icon)
             task_item.setEditable(False)
             task_item.setData("task", QtCore.Qt.ItemDataRole.UserRole)
-            task_item.setToolTip(f"Double-click to open {task_name} in Houdini")
+            if level == "sequence":
+                task_item.setToolTip(
+                    f"Double-click to open {task_name} for the whole sequence "
+                    "in Houdini"
+                )
+            else:
+                task_item.setToolTip(f"Double-click to open {task_name} in Houdini")
             parent_item.appendRow(task_item)
             logging.debug("Added default task item: %s", task_name)
 

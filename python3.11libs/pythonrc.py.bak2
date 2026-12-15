@@ -1,0 +1,16 @@
+"""
+Houdini startup hook for the project launcher.
+
+When Houdini is started from the launcher (PROJECT_PATH and
+HOUDINI_SHOTBUILDER_PROJECT_PATH are set), create any missing Shot Builder
+units from the launcher's settings and open on the launcher's shot.
+"""
+import logging
+import os
+
+if os.environ.get("PROJECT_PATH") and os.environ.get("HOUDINI_SHOTBUILDER_PROJECT_PATH"):
+    try:
+        from hio import shotbuilder_sync
+        shotbuilder_sync.sync()
+    except Exception:  # never block Houdini startup
+        logging.exception("Shot Builder sync failed at startup")
