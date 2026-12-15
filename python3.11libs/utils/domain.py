@@ -22,9 +22,17 @@ hierarchical project data. They also provide readable `__str__` and
 # Domain Classes
 # -----------------------------------------------------------------------------
 class Job:
-    """Represents a project (job) with a name, frames per second, and episodic flag."""
+    """Represents a project (job) with a name, frames per second, episodic flag
+    and USD stage units (up axis, meters per unit)."""
 
-    def __init__(self, name: str, fps: int, episodic: bool = False):
+    def __init__(
+        self,
+        name: str,
+        fps: int,
+        episodic: bool = False,
+        up_axis: str = "Y",
+        meters_per_unit: float = 1.0,
+    ):
         """
         Initialize a Job.
 
@@ -32,16 +40,27 @@ class Job:
             name (str): The name of the job.
             fps (int): Frames per second for the job.
             episodic (bool): Whether this job contains episodes (default: False).
+            up_axis (str): USD stage up axis, "Y" or "Z" (default: "Y").
+            meters_per_unit (float): USD metersPerUnit, 1 = metres,
+                0.01 = centimetres (default: 1.0).
         """
         self.name = name
         self.fps = fps
         self.episodic = episodic
+        self.up_axis = up_axis
+        self.meters_per_unit = meters_per_unit
 
     def __str__(self):
-        return f"Job(name={self.name}, fps={self.fps}, episodic={self.episodic})"
+        return (
+            f"Job(name={self.name}, fps={self.fps}, episodic={self.episodic}, "
+            f"up_axis={self.up_axis}, meters_per_unit={self.meters_per_unit})"
+        )
 
     def __repr__(self):
-        return f"<Job name={self.name!r} fps={self.fps} episodic={self.episodic}>"
+        return (
+            f"<Job name={self.name!r} fps={self.fps} episodic={self.episodic} "
+            f"up_axis={self.up_axis!r} meters_per_unit={self.meters_per_unit}>"
+        )
 
 
 class Episode:

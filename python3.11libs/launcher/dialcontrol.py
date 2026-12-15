@@ -211,12 +211,26 @@ class DialogRunner:
             text = dialog.project_name_lnEdit.text()
             fps_val = dialog.fps_val_dspBox.value()
             episodic = dialog.episodic_chBox.isChecked()
+            up_axis = dialog.up_axis_cmbBox.currentText()
+            meters_per_unit = dialog.meters_per_unit_dspBox.value()
             logging.debug(
-                "Creating Job: name=%s, fps=%s, episodic=%s", text, fps_val, episodic
+                "Creating Job: name=%s, fps=%s, episodic=%s, up_axis=%s, "
+                "meters_per_unit=%s",
+                text,
+                fps_val,
+                episodic,
+                up_axis,
+                meters_per_unit,
             )
 
             # Create Job domain object
-            new_project = Job(text, fps_val, episodic)
+            new_project = Job(
+                text,
+                fps_val,
+                episodic,
+                up_axis=up_axis,
+                meters_per_unit=meters_per_unit,
+            )
             try:
                 self.launcher.proj_control.set_job(new_project)
                 self.launcher.proj_control.create_job()

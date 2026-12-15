@@ -349,3 +349,37 @@ QScrollArea#sidebar_scroll {
 }
 QScrollArea#sidebar_scroll > QWidget > QWidget { background-color: #1d1e22; }
 QScrollArea#sidebar_scroll QFrame#sidebar { border-right: none; }
+
+/* ---------------------------------------------------------------- shot panel */
+QLabel#shot_title { font-size: 18pt; font-weight: 700; }
+QLabel#empty_title { font-size: 12pt; font-weight: 600; color: #b7bac2; }
+
+QLabel[role="chip"] {
+    background-color: #25262b;
+    color: #c9ccd3;
+    border: 1px solid #2e3036;
+    border-radius: 10px;
+    padding: 2px 9px;
+    font-size: 9pt;
+}
+QLabel[role="chip"][tone="shot"]     { color: #ffb37a; border-color: #5a3a22; background-color: #2a2019; }
+QLabel[role="chip"][tone="sequence"] { color: #8fd0ff; border-color: #24435a; background-color: #18232c; }
+QLabel[role="chip"][tone="asset"]    { color: #c8b6fa; border-color: #3f3560; background-color: #211e2c; }
+
+QTreeWidget#task_table, QTreeWidget#shot_table {
+    background-color: transparent;
+    border: none;
+}
+QTreeWidget#task_table::item, QTreeWidget#shot_table::item {
+    padding: 7px 4px;
+    border-bottom: 1px solid #25262b;
+}
+
+/* Buttons inside cards (the card rule above clears widget backgrounds) */
+QFrame[card="true"] QPushButton { background-color: #25262b; }
+QFrame[card="true"] QPushButton:hover { background-color: #2d2f35; }
+QFrame[card="true"] QPushButton[variant="primary"] { background-color: #ff7a1f; color: #16171a; }
+QFrame[card="true"] QPushButton[variant="primary"]:hover { background-color: #ff8f42; }
+QFrame[card="true"] QPushButton[variant="primary"]:disabled { background-color: #3a2a1f; color: #7a5a44; }
+QFrame[card="true"] QPushButton[variant="ghost"] { background-color: transparent; color: #8fd0ff; border-color: #24435a; padding: 5px 12px; }
+QFrame[card="true"] QPushButton[variant="ghost"]:hover { background-color: #18232c; border-color: #6cc0ff; }

@@ -1,2 +1,5 @@
 __pycache__
 __init__.py
+# Editor/backup copies
+*.bak
+*.bak[0-9]*

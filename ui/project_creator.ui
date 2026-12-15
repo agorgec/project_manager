@@ -452,7 +452,7 @@
            </size>
           </property>
           <property name="placeholderText">
-           <string>Search shots, assets, tasks</string>
+           <string>Search sequences, shots, assets</string>
           </property>
           <property name="clearButtonEnabled">
            <bool>true</bool>

@@ -344,10 +344,15 @@ class HIO(QDialog):
     def _get_item_hierarchy(self, item: QTreeWidgetItem) -> list[str]:
         """
         Return list of `text(0)` from root → ... → item.
-        Returns [] if the clicked item has children (only accept leaf selections).
+        Returns [] unless the item is a shot, asset or sequence (sequences
+        have their own multi-shot tasks).
         """
         hierarchy: list[str] = []
-        if item.data(0, QtCore.Qt.ItemDataRole.UserRole) not in ("shot", "asset"):
+        if item.data(0, QtCore.Qt.ItemDataRole.UserRole) not in (
+            "shot",
+            "asset",
+            "sequence",
+        ):
             return hierarchy
         while item is not None:
             hierarchy.append(item.text(0))
@@ -355,18 +360,36 @@ class HIO(QDialog):
         hierarchy.reverse()
         return hierarchy
 
-    def _dict_to_tree_items(self, parent_item: QTreeWidgetItem, data: dict) -> None:
-        """Recursively populate a QTreeWidget from a nested dict structure."""
+    # Top-level settings sections shown in the task tree
+    TREE_SECTIONS = ("episodes", "sequences", "assets")
+
+    def _dict_to_tree_items(
+        self, parent_item: QTreeWidgetItem, data: dict, top: bool = True
+    ) -> None:
+        """
+        Recursively populate a QTreeWidget from a nested dict structure.
+
+        Below the top-level sections only items with a user_role (episode,
+        sequence, shot, asset_type, asset) are shown, so the versions HIO saves
+        for a sequence task (sq010/lighting/houdini/...) never appear as
+        children of the sequence.
+        """
         if "leaf" in data:
             return
         for key, value in data.items():
+            if not isinstance(value, dict):
+                continue
+            if top and key not in self.TREE_SECTIONS:
+                continue
+            if not top and not value.get("user_role"):
+                continue
             if isinstance(value, dict):
                 item = QTreeWidgetItem([str(key)])
                 user_role = value.get("user_role") if isinstance(value, dict) else None
                 if user_role:
                     item.setData(0, QtCore.Qt.ItemDataRole.UserRole, user_role)
                 parent_item.addChild(item)
-                self._dict_to_tree_items(item, value)
+                self._dict_to_tree_items(item, value, top=False)
 
     def _on_task_clicked(self, item: QTreeWidgetItem, _: int) -> None:
         """Handle user clicking on a task in the left tree (sets shot/component)."""
@@ -376,10 +399,20 @@ class HIO(QDialog):
                 self.hio.PROJECT_PATH / Path(*path) / self.hio.component
             )
             self.hio.shot = "_".join(path[1:]) if len(path) > 1 else path[0]
+            # "sequence" for multi-shot tasks, otherwise "shot"/"asset"
+            self.hio.task_level = item.data(0, QtCore.Qt.ItemDataRole.UserRole)
+            if self.hio.task_level == "sequence":
+                self.hio.seq = self.hio.shot
+            elif self.hio.task_level == "shot":
+                self.hio.seq = "_".join(path[1:-1])
             self._set_shot_label()
             self._on_component_changed()
+            self.hio._set_globals()  # keep $SHOT_PATH/$TASK_LEVEL/$SEQ/$SHOT in step
             self.logger.debug(
-                "Task clicked, shot_path=%s, shot=%s", self.hio.shot_path, self.hio.shot
+                "Task clicked, shot_path=%s, shot=%s, level=%s",
+                self.hio.shot_path,
+                self.hio.shot,
+                self.hio.task_level,
             )
 
     def _reload_task_tree(self) -> None:

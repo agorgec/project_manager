@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 
 from PyQt6 import QtWidgets, QtCore
-from PyQt6.QtGui import QStandardItem, QStandardItemModel, QIcon
+from PyQt6.QtGui import QStandardItem, QStandardItemModel, QIcon, QColor
 from utils.setman import SettingsManager
 from utils.theme import icon_path
 
@@ -116,76 +116,72 @@ class TreeSetup:
         """Tree styling (branch chevrons, selection) comes from ui/theme.qss."""
         self.launcher.task_tree.setHeaderHidden(True)
 
-    def dict_to_tree_items(self, parent_item, data: dict):
-        """
-        Recursively add dictionary data to a QStandardItemModel tree.
+    GROUP_LABELS = {"episodes": "Episodes", "sequences": "Sequences", "assets": "Assets"}
 
-        Rules:
-            - "leaf" key → create default tasks under parent.
-            - "user_role" key → assigns role to the current node.
-            - Metadata keys ("resolved_paths", "user_role") are skipped as children.
-            - Root folder keys ("episodes", "sequences", "assets") are capitalized.
+    def dict_to_tree_items(self, parent_item, data: dict, depth: int = 0):
+        """
+        Recursively add the project structure to the tree model.
+
+        The tree stops at shots and assets: their tasks are shown in the
+        shot panel next to the tree, which keeps the tree short and readable.
+        Each row has two columns: the name, and (for shots/assets) the
+        frame range.
 
         Args:
             parent_item: The QStandardItem parent node.
             data: Nested dictionary of project structure.
+            depth: 0 for the top-level groups.
         """
-        if not isinstance(data, dict):
-            logging.debug("Skipping non-dict data: %s", data)
+        if not isinstance(data, dict) or "leaf" in data:
             return
 
-        # Handle leaf nodes
-        if "leaf" in data:
-            logging.debug("Adding leaf tasks under parent: %s", parent_item.text())
-            self._add_leaf_tasks(parent_item)
-            return
+        # A sequence also holds the versions HIO saved for its own tasks
+        # (sq010/lighting/...); those have no user_role and are shown in the
+        # shot panel, not in the tree.
+        is_sequence = data.get("user_role") == "sequence"
 
         for key, value in data.items():
-            if key in ("resolved_paths", "user_role"):
-                logging.debug("Skipping metadata key: %s", key)
-                continue  # skip metadata
+            if not isinstance(value, dict) or key in ("resolved_paths", "user_role"):
+                continue
+            if is_sequence and not value.get("user_role"):
+                continue
 
-            display_key = (
-                key.capitalize() if key in ("episodes", "sequences", "assets") else key
-            )
-            key_item = QStandardItem(str(display_key))
-            key_item.setData(key, KEY_ROLE)
+            name_item = QStandardItem(self.GROUP_LABELS.get(key, key) if depth == 0 else key)
+            name_item.setData(key, KEY_ROLE)
+            name_item.setEditable(False)
+            info_item = QStandardItem("")
+            info_item.setEditable(False)
+            info_item.setForeground(QColor("#8b8f98"))
 
-            # Assign role: prefer child's explicit user_role, else inherit from parent
-            user_role = value.get("user_role") if isinstance(value, dict) else None
+            user_role = value.get("user_role")
             if user_role:
-                key_item.setData(user_role, QtCore.Qt.ItemDataRole.UserRole)
-                logging.debug("Assigned user_role '%s' to key: %s", user_role, key)
+                name_item.setData(user_role, QtCore.Qt.ItemDataRole.UserRole)
 
-            key_item.setEditable(False)
-            if parent_item.parent() is None and parent_item.index().isValid() is False:
-                # Top-level groups (Assets, Episodes, Sequences) in bold
-                font = key_item.font()
+            if depth == 0:
+                font = name_item.font()
                 font.setBold(True)
-                key_item.setFont(font)
-            parent_item.appendRow(key_item)
-            logging.debug("Added tree item: %s", display_key)
+                name_item.setFont(font)
+            elif "leaf" in value:
+                is_asset = user_role == "asset"
+                name_item.setIcon(QIcon(icon_path("asset.svg" if is_asset else "shot.svg")))
+                frange = value.get("frange")
+                if isinstance(frange, (list, tuple)) and len(frange) == 2:
+                    info_item.setText(f"{frange[0]}–{frange[1]}")
+            else:
+                children = [
+                    k for k, v in value.items()
+                    if isinstance(v, dict) and k not in ("resolved_paths", "user_role")
+                    and (user_role != "sequence" or v.get("user_role"))
+                ]
+                info_item.setText(str(len(children)) if children else "")
+                if user_role == "sequence":
+                    n = len(children)
+                    info_item.setText(f"{n} shot{'s' if n != 1 else ''}")
+                    name_item.setIcon(QIcon(icon_path("sequence.svg")))
+                    name_item.setToolTip("Select to see the sequence's own tasks")
 
-            # Recurse into children
-            self.dict_to_tree_items(key_item, value)
-
-    def _add_leaf_tasks(self, parent_item):
-        """
-        Helper to add default tasks as children with icons and role.
-
-        Args:
-            parent_item: Parent QStandardItem node.
-        """
-        task_icon = QIcon(icon_path("task-play.svg"))
-
-        for task_name in self.DEFAULT_TASKS:
-            task_item = QStandardItem(task_name)
-            task_item.setIcon(task_icon)
-            task_item.setEditable(False)
-            task_item.setData("task", QtCore.Qt.ItemDataRole.UserRole)
-            task_item.setToolTip(f"Double-click to open {task_name} in Houdini")
-            parent_item.appendRow(task_item)
-            logging.debug("Added default task item: %s", task_name)
+            parent_item.appendRow([name_item, info_item])
+            self.dict_to_tree_items(name_item, value, depth + 1)
 
     def reload(self):
         """
@@ -222,10 +218,18 @@ class TreeSetup:
             root_item = self.model.invisibleRootItem()
             self.dict_to_tree_items(root_item, tasks)
 
-            self.launcher.task_tree.setHeaderHidden(True)
-            self.launcher.task_tree.expandAll()
-            self.launcher.task_tree.sortByColumn(0, QtCore.Qt.SortOrder.AscendingOrder)
+            tree = self.launcher.task_tree
+            tree.setHeaderHidden(True)
+            header = tree.header()
+            header.setStretchLastSection(False)
+            header.setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+            tree.expandAll()
+            self.model.sort(0, QtCore.Qt.SortOrder.AscendingOrder)
             logging.debug("Task tree reload complete")
+        after = getattr(self.launcher, "_after_tree_reload", None)
+        if after is not None:
+            after()
 
     def init_tree(self):
         """

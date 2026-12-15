@@ -32,6 +32,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QFrame,
     QScrollArea,
+    QSplitter,
 )
 from PyQt6 import QtCore, uic
 from PyQt6.QtGui import QIcon, QAction
@@ -39,6 +40,7 @@ from PyQt6.QtGui import QIcon, QAction
 from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE
 from launcher.dialcontrol import DialogRunner
 from launcher.services import Services
+from launcher.shotpanel import ShotPanel
 
 from utils.domain import Job, Episode, Sequence
 from utils.projcontrol import ProjectController
@@ -142,6 +144,83 @@ class Launcher(QWidget):
         scroll.setFixedWidth(sidebar.minimumWidth() + 24)
         root.insertWidget(index, scroll)
 
+    def _build_shot_panel(self):
+        """
+        Put the project tree and the shot panel side by side: the tree lists
+        episodes, sequences, shots and assets; the panel shows the selected
+        shot's tasks and versions.
+        """
+        self.shot_panel = ShotPanel(self)
+        tree_card = self.findChild(QFrame, "tree_card")
+        main_layout = tree_card.parentWidget().layout() if tree_card else None
+        if tree_card is None or main_layout is None:
+            return
+        index = main_layout.indexOf(tree_card)
+        main_layout.removeWidget(tree_card)
+
+        splitter = QSplitter(QtCore.Qt.Orientation.Horizontal)
+        splitter.setObjectName("content_splitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(14)
+        splitter.addWidget(tree_card)
+        splitter.addWidget(self.shot_panel)
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 3)
+        tree_card.setMinimumWidth(240)
+        self.shot_panel.setMinimumWidth(380)
+        main_layout.insertWidget(index, splitter, 1)
+
+        tree_lbl = self.findChild(QLabel, "tree_lbl")
+        if tree_lbl:
+            tree_lbl.setText("PROJECT")
+        tree_hint = self.findChild(QLabel, "tree_hint")
+        if tree_hint:
+            tree_hint.setText("Select a sequence, shot or asset")
+
+    def _on_tree_selection(self, *_):
+        """Show the selected shot or asset in the shot panel."""
+        index = self.task_tree.currentIndex()
+        if not index.isValid():
+            self.shot_panel.show_empty()
+            return
+        item = self.tree_setter.model.itemFromIndex(index.siblingAtColumn(0))
+        role = item.data(QtCore.Qt.ItemDataRole.UserRole)
+        if role in ("shot", "sequence", "asset"):
+            self.shot_panel.show_shot(self._key_path(item))
+            return
+        count = item.rowCount()
+        if count:
+            kind = {"episode": "sequences", "asset_type": "assets"}.get(role, "items")
+            self.shot_panel.show_empty(
+                item.text(), f"{count} {kind} — select one to see its tasks."
+            )
+        else:
+            self.shot_panel.show_empty(item.text(), "Nothing here yet.")
+
+    def select_tree_path(self, key_path) -> bool:
+        """Select the tree row at a settings key path. Returns False if missing."""
+        item = self.tree_setter.model.invisibleRootItem()
+        for key in key_path:
+            match = None
+            for row in range(item.rowCount()):
+                child = item.child(row)
+                if child.data(KEY_ROLE) == key:
+                    match = child
+                    break
+            if match is None:
+                return False
+            item = match
+        self.task_tree.setCurrentIndex(item.index())
+        self.task_tree.scrollTo(item.index())
+        return True
+
+    def _after_tree_reload(self):
+        """Re-select the shot that was shown before the tree was rebuilt."""
+        key_path = getattr(self, "shot_panel", None) and self.shot_panel.key_path
+        if not key_path or not self.select_tree_path(key_path):
+            if hasattr(self, "shot_panel"):
+                self.shot_panel.show_empty()
+
     def _setup_widgets(self):
         """Initialize logger, combos, tree, and UI elements."""
         self._make_sidebar_scrollable()
@@ -162,6 +241,7 @@ class Launcher(QWidget):
         self.task_tree.setContextMenuPolicy(
             QtCore.Qt.ContextMenuPolicy.CustomContextMenu
         )
+        self._build_shot_panel()
         logging.debug("Task tree initialized with context menu support.")
 
         self.usage_label.setToolTip(str(self.root_path))
@@ -197,8 +277,7 @@ class Launcher(QWidget):
         self.shot_btn.clicked.connect(self.runner.show_shot_dialog)
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
 
-        # doubleClicked passes a QModelIndex; launch the selected task
-        self.task_tree.doubleClicked.connect(lambda _index: self.services.launch_houdini())
+        self.task_tree.selectionModel().currentChanged.connect(self._on_tree_selection)
         self.task_tree.customContextMenuRequested.connect(self._on_context_menu)
 
         self.debug.toggled.connect(self._on_debug_checked)
@@ -333,12 +412,15 @@ class Launcher(QWidget):
         logging.debug("Setting job for project: %s (path: %s)", project_name, job_path)
 
         try:
-            # set_job loads the settings; read fps/episodic from them after
+            # set_job loads the settings; read fps/episodic/units from them after.
+            # Jobs made before up_axis/meters_per_unit existed default to Y / 1.0
             self.proj_control.set_job(Job(project_name, None, False))
             settings = self.proj_control.settings
             job = self.proj_control.job
             job.fps = settings.get("fps")
             job.episodic = bool(settings.get("episodic", False))
+            job.up_axis = settings.get("up_axis", "Y")
+            job.meters_per_unit = settings.get("meters_per_unit", 1.0)
             logging.debug("Job set: %s", job)
             return job
 
@@ -426,17 +508,12 @@ class Launcher(QWidget):
         if not index.isValid():
             return  # clicked empty area
 
-        item = self.task_tree.model().itemFromIndex(index)
+        item = self.task_tree.model().itemFromIndex(index.siblingAtColumn(0))
         menu = QMenu(self)
 
         logging.debug("Context menu opened on item: %s", item.text())
 
-        open_actions = {}
-        if item.data(QtCore.Qt.ItemDataRole.UserRole) == "task":
-            open_actions = self._add_open_actions(menu, item)
-            menu.addSeparator()
-
-        go_to = menu.addAction(f"Go to '{item.text()}'")
+        go_to = menu.addAction(QIcon(icon_path("folder-open.svg")), "Open folder")
 
         omit = None
         if item.data(QtCore.Qt.ItemDataRole.UserRole) in (
@@ -449,12 +526,10 @@ class Launcher(QWidget):
             omit = menu.addAction(f"Omit '{item.text()}'")
 
         action = menu.exec(self.task_tree.viewport().mapToGlobal(pos))
-        if action in open_actions:
-            hip_file, branch = open_actions[action]
-            self.services.launch_houdini(item, hip_file=hip_file, branch=branch)
-        elif action == go_to:
-            logging.debug("Go to selected for item: %s", item.text())
-            self.services.open_in_file_manager()
+        if action == go_to:
+            self.services.open_in_file_manager(
+                self.services.folder_for(self._key_path(item))
+            )
         elif omit and action == omit:
             logging.debug("Omit selected for item: %s", item.text())
             msg = QMessageBox(self)
@@ -488,46 +563,6 @@ class Launcher(QWidget):
                 self.tree_setter.reload()
             else:
                 logging.debug("Omit cancelled for item: %s", item.text())
-
-    def _add_open_actions(self, menu, item) -> dict:
-        """
-        Add "Open in Houdini" and "Open latest" entries for a task item.
-
-        Returns:
-            dict: QAction -> (hip_file or None, branch or None)
-        """
-        actions = {}
-        # HIO may have saved versions since the tree was loaded
-        try:
-            self.proj_control.settings = self.proj_control.sm.load()
-        except Exception:
-            logging.exception("Could not refresh settings")
-        new = menu.addAction(QIcon(icon_path("task-play.svg")), "Open in Houdini")
-        actions[new] = (None, None)
-
-        latest = self.services.latest_versions(item)
-        if not latest:
-            none = menu.addAction("Open latest version")
-            none.setEnabled(False)
-            none.setToolTip("No versions saved with HIO yet")
-            return actions
-
-        def label(branch, key, data):
-            when = " ".join(x for x in (data.get("Date"), data.get("Time")) if x)
-            who = data.get("User")
-            extra = " · ".join(x for x in (when, who) if x)
-            return f"{branch}  {key}" + (f"   ({extra})" if extra else "")
-
-        if len(latest) == 1:
-            branch, (key, data) = next(iter(latest.items()))
-            act = menu.addAction(f"Open latest version: {label(branch, key, data)}")
-            actions[act] = (data.get("Hip"), branch)
-        else:
-            sub = menu.addMenu("Open latest version")
-            for branch, (key, data) in latest.items():
-                act = sub.addAction(label(branch, key, data))
-                actions[act] = (data.get("Hip"), branch)
-        return actions
 
     @staticmethod
     def _key_path(item) -> list[str]:
