@@ -84,55 +84,35 @@ class Services:
         else:
             logging.debug("No job found in proj_control, skipping project usage calc")
 
-    # ---------------------- Namespace Helpers ---------------------- #
+    # ---------------------- Shot / task lookups ---------------------- #
+    #
+    # A shot or asset is addressed by its settings key path, for example
+    # ("sequences", "sq010", "sh010") or ("assets", "character", "hero").
+    # The same path, joined with "/", is its folder under the project.
 
-    def namespace_from_browser(self):
-        """Build a namespace path from the selected item in the task tree."""
-        index = self.launcher.task_tree.currentIndex()
-        if index.isValid():
-            item = self.launcher.tree_setter.model.itemFromIndex(index)
-            logging.debug("Selected tree item: %s", item.text())
+    def refresh_settings(self) -> None:
+        """Re-read settings (HIO may have saved versions since the last load)."""
+        pc = self.launcher.proj_control
+        if pc.sm is None:
+            return
+        try:
+            pc.settings = pc.sm.load()
+        except Exception:
+            logging.exception("Could not refresh settings")
 
-            if item.text() in self.launcher.tree_setter.DEFAULT_TASKS:
-                names = Services._build_namespace(item)
-                names.reverse()
-                shot_path = "/".join(names)
-                logging.debug("Built namespace: %s", shot_path)
-                return shot_path
-
-        logging.debug("No valid task selected in task tree")
-        return None
-
-    # ---------------------- Houdini Launcher ---------------------- #
-
-    def _task_item(self, item=None):
-        """The given tree item, or the selected one, if it is a task."""
-        if item is None:
-            index = self.launcher.task_tree.currentIndex()
-            if not index.isValid():
-                return None
-            item = self.launcher.tree_setter.model.itemFromIndex(index)
-        if item is None or item.text() not in self.launcher.tree_setter.DEFAULT_TASKS:
-            return None
-        return item
-
-    def shot_settings(self, task_item) -> dict:
-        """Settings node of the shot or asset that owns a task item."""
-        parent = task_item.parent()
-        if parent is None:
-            return {}
+    def node(self, key_path) -> dict:
+        """Settings node at a key path ({} if missing)."""
         node = self.launcher.proj_control.settings
-        for key in self.launcher._key_path(parent):
+        for key in key_path:
             node = node.get(key, {}) if isinstance(node, dict) else {}
         return node if isinstance(node, dict) else {}
 
-    def latest_versions(self, task_item) -> dict[str, tuple[str, dict]]:
+    def latest_versions(self, key_path, task: str) -> dict[str, tuple[str, dict]]:
         """
-        Latest saved version per branch for a task, from the settings HIO
-        writes: {branch: (version_key, version_data)}, newest branch first.
+        Latest saved HIO version per branch for a task:
+        {branch: (version_key, version_data)}, "main" first.
         """
-        branches = self.shot_settings(task_item).get(task_item.text(), {})
-        branches = branches.get("houdini", {}) if isinstance(branches, dict) else {}
+        branches = self.node(list(key_path) + [task, "houdini"])
         latest = {}
         for branch, versions in branches.items():
             if not isinstance(versions, dict):
@@ -142,57 +122,72 @@ class Services:
                 continue
             key = max(keys, key=lambda k: int(k[1:]))
             latest[branch] = (key, versions[key])
-        # "main" first, then the others alphabetically
         return dict(sorted(latest.items(), key=lambda kv: (kv[0] != "main", kv[0])))
 
-    def launch_houdini(self, item=None, hip_file: str | None = None, branch: str | None = None):
+    def level_env(self, key_path, task: str = "") -> dict[str, str]:
+        """
+        TASK_LEVEL / SHOT / SEQ / FSTART / FEND / FPS for a task of the shot,
+        sequence or asset at `key_path` (a sequence spans all of its shots).
+        """
+        return task_env(self.launcher.proj_control.settings, list(key_path), task)
+
+    def shot_env(self, key_path) -> dict[str, str]:
+        """Frame range and fps of a shot/asset/sequence as environment variables."""
+        env = self.level_env(key_path)
+        return {k: v for k, v in env.items() if k in ("FSTART", "FEND", "FPS")}
+
+    # ---------------------- Houdini Launcher ---------------------- #
+
+    def launch_houdini(
+        self,
+        key_path,
+        task: str,
+        hip_file: str | None = None,
+        branch: str | None = None,
+    ) -> bool:
         """
         Launch Houdini in a new tmux window with project/shot variables set.
 
         Args:
-            item: Task item to launch (defaults to the selected tree item).
+            key_path: Settings key path of the shot, sequence or asset.
+            task: Task name, e.g. "anim".
             hip_file: Optional .hip file to open instead of an empty scene.
             branch: HIO branch to work in (sets $BRANCH), e.g. "main".
-        """
-        logging.debug("Launching Houdini...")
-        item = self._task_item(item)
-        if item is None:
-            logging.debug("Selected item is not a valid DEFAULT_TASK")
-            return
 
-        shot_path = "/".join(reversed(Services._build_namespace(item)))
-        if not shot_path:
-            return
+        Returns:
+            bool: True if tmux started the window.
+        """
+        key_path = list(key_path)
+        if not key_path or not task:
+            return False
 
         if hip_file and not Path(hip_file).is_file():
             QMessageBox.warning(
                 self.launcher, "Cannot open version", f"File not found:\n{hip_file}"
             )
-            return
+            return False
 
-        project_path = str(self.launcher.proj_control.job_path)
+        pc = self.launcher.proj_control
+        shot_path = "/".join(key_path)
+        project_path = str(pc.job_path)
         # Make sure older jobs have a Shot Builder config too
-        self.launcher.proj_control.sync_usd_project()
+        pc.sync_usd_project()
 
-        settings = self.launcher.proj_control.settings
+        settings = pc.settings
         # SHOT / SEQ / TASK_LEVEL / FSTART / FEND / FPS for a shot, sequence
         # or asset task
-        level_env = task_env(
-            settings, self.launcher._key_path(item.parent()), item.text()
-        )
+        level_env = self.level_env(key_path, task)
         if level_env["TASK_LEVEL"] == "sequence":
             # Sequences made before sequence tasks existed have no task folders
             try:
-                self.launcher.proj_control.ensure_sequence_tasks(
-                    Path(*shot_path.split("/")[1:])
-                )
+                pc.ensure_sequence_tasks(Path(*key_path[1:]))
             except OSError:
                 logging.exception("Could not create sequence task folders")
 
         project_env = {
             "PROJECT_PATH": project_path,
             "HOUDINI_SHOTBUILDER_PROJECT_PATH": f"{project_path}/publish/usd/project.json",
-            "SHOT_PATH": f"{project_path}/{shot_path}/{item.text()}",
+            "SHOT_PATH": f"{project_path}/{shot_path}/{task}",
             "UP_AXIS": str(settings.get("up_axis", "Y")),
             "METERS_PER_UNIT": str(settings.get("meters_per_unit", 1.0)),
         }
@@ -206,7 +201,7 @@ class Services:
             QMessageBox.warning(
                 self.launcher, "Cannot launch Houdini", "tmux was not found on PATH."
             )
-            return
+            return False
 
         # Build an argument list (no shell string), so quotes, spaces or $ in
         # paths cannot break the command. Variables go in with tmux's -e
@@ -229,7 +224,7 @@ class Services:
         except (OSError, subprocess.SubprocessError) as e:
             logging.exception("Failed to start tmux")
             QMessageBox.warning(self.launcher, "Cannot launch Houdini", str(e))
-            return
+            return False
         if result.returncode != 0:
             logging.error("tmux failed: %s", result.stderr.strip())
             QMessageBox.warning(
@@ -237,61 +232,35 @@ class Services:
                 "Cannot launch Houdini",
                 result.stderr.strip() or "tmux new-window failed.",
             )
-            return
+            return False
         logging.info(
             "Opened %s in Houdini%s",
             project_env["SHOT_PATH"],
             f" ({Path(hip_file).name})" if hip_file else "",
         )
-
-    def shot_env(self, task_item) -> dict[str, str]:
-        """Frame range and fps of the task's shot/asset/sequence as environment
-        variables (a sequence spans all of its shots)."""
-        env = task_env(
-            self.launcher.proj_control.settings,
-            self.launcher._key_path(task_item.parent()),
-            task_item.text(),
-        )
-        return {k: v for k, v in env.items() if k in ("FSTART", "FEND", "FPS")}
+        return True
 
     # ---------------------- File Manager ---------------------- #
 
-    def open_in_file_manager(self):
-        """Open the selected tree item in a system file manager."""
-        logging.debug("Opening selected path in file manager...")
+    def folder_for(self, key_path, task: str | None = None) -> Path:
+        """Project folder of a tree node (and optionally one of its tasks)."""
+        path = self.launcher.proj_control.job_path.joinpath(*key_path)
+        return path / task if task else path
 
-        index = self.launcher.task_tree.currentIndex()
-        if not index.isValid():
-            logging.debug("No valid index selected in task tree")
+    def open_in_file_manager(self, path) -> None:
+        """Open a folder in the system file manager."""
+        path = Path(path)
+        if not path.exists():
+            QMessageBox.warning(
+                self.launcher, "Cannot open folder", f"Folder not found:\n{path}"
+            )
             return
+        path = str(path.resolve())
+        logging.debug("Opening in file manager: %s", path)
 
-        item = self.launcher.tree_setter.model.itemFromIndex(index)
-        logging.debug("Selected tree item: %s", item.text())
-
-        # Handle assets differently (store lowercase name)
-        if item.data(QtCore.Qt.ItemDataRole.UserRole) == "asset_type":
-            item_text = item.text().lower()
-        else:
-            item_text = item.text()
-
-        project_path = self.launcher.proj_control.job_path
-        names = Services._build_namespace(item)
-
-        if names:
-            names.reverse()
-            target_path = "/".join(names)
-            go_to = project_path / target_path / item_text
-        else:
-            go_to = project_path / item_text.lower()
-
-        path = str(Path(go_to).expanduser().resolve())
-        logging.debug("Resolved path to open: %s", path)
-
-        # Try common Linux file managers, fallback to xdg-open
         candidates = ["nautilus", "dolphin", "thunar", "nemo", "pcmanfm", "xdg-open"]
         for fm in candidates:
             if shutil.which(fm):
-                logging.debug("Opening with file manager: %s", fm)
                 try:
                     subprocess.Popen([fm, path])
                 except OSError as e:
@@ -302,27 +271,6 @@ class Services:
         QMessageBox.warning(self.launcher, "Cannot open folder", "No file manager found.")
 
     # ---------------------- Static Utilities ---------------------- #
-
-    @staticmethod
-    def _build_namespace(item):
-        """Recursively build namespace hierarchy for a tree item."""
-        names = []
-        parent = item.parent()
-
-        if parent is not None:
-            if parent.data(QtCore.Qt.ItemDataRole.UserRole) == "asset_type":
-                text = parent.text().lower()
-            else:
-                text = parent.text()
-
-            if text in ["Episodes", "Sequences", "Assets"]:
-                text = text.lower()
-
-            logging.debug("Namespace segment added: %s", text)
-            names.append(text)
-            names.extend(Services._build_namespace(parent))
-
-        return names
 
     @staticmethod
     def get_folder_size(path: str) -> int:
