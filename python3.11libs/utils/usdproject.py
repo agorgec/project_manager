@@ -5,10 +5,11 @@ Keeps a job's SideFX Shot Builder project in step with the launcher.
 
 Shot Builder needs two things:
   1. A config, ``<job>/publish/usd/project.json``, describing the unit types
-     (episode / seq / shot / env) and the department sublayers of each.
+     (seq / shot / env) and the department sublayers of each. Episodes are
+     only a folder level and get no unit.
      The launcher writes this (``USDProject.write_config``) whenever a job,
      episode, sequence, shot or asset is created.
-  2. One "unit layer" per shot / sequence / episode / environment. Shot Builder
+  2. One "unit layer" per shot / sequence / environment. Shot Builder
      does NOT store these in project.json: each is a versioned USD file that
      only Houdini's HPR resolver can write. They are created from the launcher's
      ``.settings.json`` inside Houdini by ``hio.shotbuilder_sync``, using SideFX's
@@ -18,7 +19,6 @@ This module is pure Python (no hou, no pxr) so the launcher can import it.
 Both sides use ``iter_units`` so unit names always match.
 
 Unit names match the launcher's $SHOT variable:
-    episode  ep01
     seq      sq010            (episodic: ep01_sq010)
     shot     sq010_sh0010     (episodic: ep01_sq010_sh0010)
     env      <environment asset name>
@@ -82,7 +82,7 @@ COMMENTS = {
 class Unit:
     """One Shot Builder unit the launcher expects to exist."""
 
-    unit_type: str                     # "episode" | "seq" | "shot" | "env"
+    unit_type: str                     # "seq" | "shot" | "env"
     name: str                          # e.g. "sq010_sh0010"
     frame_range: tuple[int, int] | None = None
     links: dict[str, str] = field(default_factory=dict)   # placeholder type -> unit name
@@ -110,21 +110,21 @@ def iter_units(settings: dict) -> list[Unit]:
     """All units implied by the launcher settings, parents before children."""
     units: list[Unit] = []
 
-    def add_sequences(parent: dict, prefix: str, episode: str | None):
+    def add_sequences(parent: dict, prefix: str):
         for seq, seq_node in _children(parent, "sequence"):
             seq_unit = f"{prefix}{seq}"
-            links = {"episode": episode} if episode else {}
-            units.append(Unit("seq", seq_unit, links=links))
+            units.append(Unit("seq", seq_unit))
             for shot, shot_node in _children(seq_node, "shot"):
                 units.append(Unit("shot", f"{seq_unit}_{shot}", _frange(shot_node),
                                   links={"seq": seq_unit}))
 
+    # An episode is only a folder level: it gets no unit or department
+    # layers of its own, it just prefixes its sequences' and shots' names.
     if settings.get("episodic"):
         for ep, ep_node in _children(settings.get("episodes", {}), "episode"):
-            units.append(Unit("episode", ep))
-            add_sequences(ep_node, f"{ep}_", ep)
+            add_sequences(ep_node, f"{ep}_")
     else:
-        add_sequences(settings.get("sequences", {}), "", None)
+        add_sequences(settings.get("sequences", {}), "")
 
     for asset_type, type_node in settings.get("assets", {}).items():
         if not isinstance(type_node, dict) or asset_type.lower() not in ENV_ASSET_TYPES:
@@ -234,17 +234,6 @@ def build_config(job_name: str, fps: float, episodic: bool, component_template: 
                 "The set: references published environment assets.")]),
         },
     }
-    if episodic:
-        seq_layers["__episode__"] = {}
-        templates["episode"] = {
-            "name": "ep%02d",
-            "icon": "SHELF_film",
-            "sublayers": dict([
-                _sublayer("lighting", "Episode Lighting", "Look shared by the whole episode."),
-                _sublayer("layout", "Episode Layout", "Sets shared by the whole episode."),
-            ]),
-        }
-
     return {
         "project": {
             "name": job_name,
