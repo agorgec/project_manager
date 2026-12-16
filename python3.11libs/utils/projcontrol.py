@@ -5,10 +5,10 @@ import logging
 import re
 import shutil
 
-from utils.domain import Job, Episode, Sequence, Shot, Asset
+from utils.domain import Job, Episode, Sequence, Shot, Asset, Set
 from utils.setman import SettingsManager
 from utils.fman import FilesystemManager
-from utils.usdproject import USDProject
+from utils.usdproject import USDProject, sets, linked_set
 
 
 # Names become folder names, so only allow a safe subset: must start with a
@@ -17,7 +17,8 @@ NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_]*"
 _NAME_RE = re.compile(rf"^{NAME_PATTERN}$")
 
 # Keys inside a settings node that hold metadata rather than children.
-META_KEYS = ("resolved_paths", "user_role", "frange", "leaf")
+# "env" is the set link of jobs made before sets existed (migrated on load)
+META_KEYS = ("resolved_paths", "user_role", "frange", "leaf", "set", "env")
 
 ARCHIVE_DIR = "_archive"
 
@@ -67,6 +68,8 @@ class ProjectController:
         self.settings: dict = {}
         self.job_template: dict = {}
         self.component_template: dict = {}
+        self.asset_template: dict = {}
+        self.set_template: dict = {}
         self.fs = FilesystemManager()
 
         # Base directory structure mirrored for every episode/sequence/shot.
@@ -76,6 +79,10 @@ class ProjectController:
         # Default asset subdirectories
         self.asset_subdirs = [f"{x}/assets" for x in self.subdirs]
         self.asset_subdirs.append("assets")
+
+        # Set subdirectories (sets/<name>/<task>, publish/sets/<name>/<task>...)
+        self.set_subdirs = [f"{x}/sets" for x in self.subdirs]
+        self.set_subdirs.append("sets")
 
         self.set_job(job)
         logging.debug("Initialized ProjectController with root_path=%s", root_path)
@@ -106,8 +113,28 @@ class ProjectController:
         self.component_template = self.sm.load_json(
             temps / "component_template.json"
         )
+        # Assets have their own tasks (model first); shots and sequences keep
+        # component_template, which also defines Shot Builder's department layers
+        asset_template = temps / "asset_template.json"
+        self.asset_template = (
+            self.sm.load_json(asset_template)
+            if asset_template.exists()
+            else dict(self.component_template)
+        )
+        # Sets are assembled (layout) and lit (lighting) only
+        set_template = temps / "set_template.json"
+        self.set_template = (
+            self.sm.load_json(set_template)
+            if set_template.exists()
+            else {"layout": {}, "lighting": {}}
+        )
 
         logging.debug("Set job: %s (path=%s)", job.name, self.job_path)
+        if self.settings:
+            try:
+                self.migrate_env_links()
+            except Exception:
+                logging.exception("Could not move environment links to sets")
 
     def _require_job(self) -> None:
         if self.job is None or self.sm is None:
@@ -217,6 +244,7 @@ class ProjectController:
 
             if sequence.name in parent:
                 raise FileExistsError(f"Sequence '{sequence.name}' already exists.")
+            self._check_set(settings, getattr(sequence, "set_name", None))
 
             resolved_paths = [self.job_path / subdir / rel for subdir in self.unit_subdirs]
             self.fs.create_paths(resolved_paths)
@@ -225,6 +253,8 @@ class ProjectController:
                 "resolved_paths": [str(path) for path in resolved_paths],
                 "user_role": "sequence",
             }
+            if getattr(sequence, "set_name", None):
+                parent[sequence.name]["set"] = sequence.set_name
             self.settings = settings
         logging.debug("Created sequence: %s", rel)
 
@@ -274,6 +304,10 @@ class ProjectController:
                 raise KeyError(f"Sequence '{sequence.name}' does not exist.")
             if shot.name in parent:
                 raise FileExistsError(f"Shot '{shot.name}' already exists.")
+            self._check_set(settings, getattr(shot, "set_name", None))
+            if getattr(shot, "set_name", None) and shot.set_name == linked_set(parent):
+                # Same set as the sequence: the shot inherits it
+                shot.set_name = None
 
             base_paths = [self.job_path / subdir / rel for subdir in self.unit_subdirs]
             resolved_paths = [
@@ -291,10 +325,165 @@ class ProjectController:
                 "user_role": "shot",
                 "leaf": True,
             }
+            if getattr(shot, "set_name", None):
+                parent[shot.name]["set"] = shot.set_name
             self.settings = settings
         logging.debug("Created shot: %s", rel)
 
         self.sync_usd_project()
+
+    # ------------------------------------------------------------------
+    # Sets (Shot Builder set units)
+    # ------------------------------------------------------------------
+    def sets(self) -> list[str]:
+        """Names of this job's sets."""
+        return sets(self.settings or {})
+
+    @staticmethod
+    def _check_set(settings: dict, set_name: str | None) -> None:
+        if set_name and set_name not in sets(settings):
+            raise ValueError(f"{set_name!r} is not a set of this project.")
+
+    def _add_set(self, settings: dict, name: str) -> list[Path]:
+        """Create a set's task folders and its settings entry (inside a lock)."""
+        resolved_paths = [
+            path
+            for base in self.set_subdirs
+            for path in self.fs.resolve_paths(self.job_path / base / name, self.set_template)
+        ]
+        self.fs.create_paths(resolved_paths)
+        settings.setdefault("sets", {})[name] = {
+            "resolved_paths": [str(path) for path in resolved_paths],
+            "user_role": "set",
+            "leaf": True,
+        }
+        return resolved_paths
+
+    def create_set(self, set_: Set) -> None:
+        """
+        Create a set (a location shots happen in, e.g. "forest_clearing"):
+        sets/<name>/<task> folders for layout and lighting, and its settings
+        entry. Houdini's Shot Builder sync makes it a set unit.
+
+        Raises:
+            FileExistsError: If the set already exists.
+        """
+        self._require_job()
+        validate_name(set_.name, "set name")
+        with self.sm.locked() as settings:
+            if set_.name in settings.get("sets", {}):
+                raise FileExistsError(f"Set '{set_.name}' already exists.")
+            self._add_set(settings, set_.name)
+            self.settings = settings
+        logging.debug("Created set: %s", set_.name)
+
+        self.sync_usd_project()
+
+    def ensure_set_tasks(self, name: str) -> list[Path]:
+        """
+        Create a set's missing task folders from set_template.json.
+
+        Returns:
+            list[Path]: The folders that were created.
+        """
+        self._require_job()
+        paths = [
+            path
+            for base in self.set_subdirs
+            for path in self.fs.resolve_paths(self.job_path / base / name, self.set_template)
+        ]
+        missing = [path for path in paths if not path.exists()]
+        if missing:
+            self.fs.create_paths(missing)
+            logging.debug("Created set task folders: %s", missing)
+        return missing
+
+    def assign_set(self, key_path, set_name: str | None) -> None:
+        """
+        Set (or clear, with None) the set of a sequence or shot.
+
+        A sequence's set is shared by all its shots; a shot's is layered on
+        top of its sequence's. Houdini's Shot Builder sync picks the change
+        up on the next launch (one new unit version is written).
+
+        Args:
+            key_path: Settings key path, e.g. ("sequences", "sq010").
+            set_name: Set name, or None to clear it.
+        """
+        self._require_job()
+        key_path = tuple(key_path)
+        with self.sm.locked() as settings:
+            node = _get_node(settings, key_path)
+            if not isinstance(node, dict) or node.get("user_role") not in (
+                "sequence",
+                "shot",
+            ):
+                raise KeyError(f"{'/'.join(key_path)} is not a sequence or shot.")
+            self._check_set(settings, set_name)
+            node.pop("env", None)
+            if node.get("user_role") == "shot" and set_name:
+                parent = _get_node(settings, key_path[:-1]) or {}
+                if set_name == linked_set(parent):
+                    # Same set as the sequence: the shot inherits it
+                    logging.debug("%s inherits set %s from its sequence",
+                                  "/".join(key_path), set_name)
+                    set_name = None
+            if set_name:
+                node["set"] = set_name
+            else:
+                node.pop("set", None)
+            if node.get("user_role") == "sequence" and set_name:
+                # Shot overrides now equal to the sequence's set become inherits
+                for shot_name, shot in _role_children(node, "shot"):
+                    if linked_set(shot) == set_name:
+                        shot.pop("set", None)
+                        shot.pop("env", None)
+                        logging.info("Shot %s now inherits set %s from its sequence",
+                                     shot_name, set_name)
+            self.settings = settings
+        logging.debug("Set of %s set to %s", "/".join(key_path), set_name)
+
+    def migrate_env_links(self) -> list[str]:
+        """
+        Move sequence/shot links from environment assets ("env", used before
+        sets existed) to sets of the same name, creating those sets (folders
+        and settings) when missing. The environment assets stay as assets.
+        Nothing is written when there is nothing to move.
+
+        Returns:
+            list[str]: The sets that were created.
+        """
+        def linked_nodes(settings: dict):
+            groups = (
+                [ep for _, ep in _role_children(settings.get("episodes", {}), "episode")]
+                if settings.get("episodic")
+                else [settings.get("sequences", {})]
+            )
+            for group in groups:
+                for _, seq in _role_children(group, "sequence"):
+                    yield seq
+                    for _, shot in _role_children(seq, "shot"):
+                        yield shot
+
+        if not any("env" in node for node in linked_nodes(self.settings or {})):
+            return []
+
+        created = []
+        with self.sm.locked() as settings:
+            for node in linked_nodes(settings):
+                env = node.pop("env", None)
+                if not env:
+                    continue
+                name = linked_set(node) or env
+                node["set"] = name
+                if name not in settings.get("sets", {}):
+                    validate_name(name, "set name")
+                    self._add_set(settings, name)
+                    created.append(name)
+            self.settings = settings
+        logging.info("Moved environment links to sets; new sets: %s", created)
+        self.sync_usd_project()
+        return created
 
     def ensure_sequence_tasks(self, sequence_rel) -> list[Path]:
         """
@@ -323,6 +512,28 @@ class ProjectController:
         if missing:
             self.fs.create_paths(missing)
             logging.debug("Created sequence task folders: %s", missing)
+        return missing
+
+    def ensure_asset_tasks(self, asset_type: str, name: str) -> list[Path]:
+        """
+        Create an asset's missing task folders from asset_template.json, e.g.
+        the model folders of assets made before the model task existed.
+
+        Returns:
+            list[Path]: The folders that were created.
+        """
+        self._require_job()
+        paths = [
+            path
+            for base in self.asset_subdirs
+            for path in self.fs.resolve_paths(
+                self.job_path / base / asset_type / name, self.asset_template
+            )
+        ]
+        missing = [path for path in paths if not path.exists()]
+        if missing:
+            self.fs.create_paths(missing)
+            logging.debug("Created asset task folders: %s", missing)
         return missing
 
     def create_asset(self, asset: Asset) -> None:
@@ -354,7 +565,7 @@ class ProjectController:
                 for base in self.asset_subdirs
                 for resolved in self.fs.resolve_paths(
                     self.job_path / base / asset_type / asset.name,
-                    self.component_template,
+                    self.asset_template,
                 )
             ]
             self.fs.create_paths(resolved_paths)
@@ -489,7 +700,7 @@ class ProjectController:
     def sync_usd_project(self) -> None:
         """
         Create or update the job's Shot Builder config (publish/usd/project.json).
-        Units (episodes/sequences/shots/environments) are created from
+        Units (sequences/shots/sets) are created from
         .settings.json inside Houdini by hio.shotbuilder_sync.
         """
         try:
@@ -499,6 +710,7 @@ class ProjectController:
                 fps=settings.get("fps", self.job.fps),
                 episodic=bool(settings.get("episodic", self.job.episodic)),
                 component_template=getattr(self, "component_template", {}) or {},
+                asset_template=getattr(self, "asset_template", {}) or None,
             )
         except Exception:
             # Never let USD setup block creating folders in the launcher.
@@ -534,6 +746,13 @@ def _collect_resolved_paths(node) -> list[str]:
             paths.extend(_collect_resolved_paths(value))
     paths.extend(node.get("resolved_paths", []))
     return paths
+
+
+def _role_children(node: dict, role: str):
+    """(name, child) for the child dicts of a settings node with a user_role."""
+    for name, child in (node or {}).items():
+        if isinstance(child, dict) and child.get("user_role") == role:
+            yield name, child
 
 
 def _prune_empty(settings: dict, key_path) -> None:

@@ -1,0 +1,241 @@
+"""
+asset_publish.py  (runs inside Houdini)
+
+Publishes SideFX Component Builder output from a launcher asset task into the
+asset's Shot Builder unit, so sets and shots that reference
+hpr:asset/<unit>/asset.usda pick the new publish up automatically.
+
+How it works:
+  - A Component Output LOP created in an asset task (launched from the
+    launcher: $TASK_LEVEL=asset) is set up by ``on_created``: root prim
+    /<asset name>, Location under $ASSET_EXPORT_DIR, and pre/post-render
+    scripts. Nothing is forced: change the Location to anything outside
+    $ASSET_EXPORT_DIR and the node is left alone.
+  - Saving to disk exports Component Builder's own files (component .usd,
+    payload, geo, mtl, variants...) untouched into the next version folder:
+        <job>/publish/assets/<type>/<name>/<task>/component/v001/<name>.usd
+    Published versions are never overwritten.
+  - The asset unit's department layer for the task (e.g. model.usda) then
+    gets one new Shot Builder version whose /<name> references that file.
+    Older department versions keep pointing at older exports, so Shot
+    Builder's versioning (and rolling back) works as for any other layer.
+
+Variants are authored in Component Builder; the reference brings them in
+unchanged, so a set or shot picks one with a Set Variant LOP on the asset.
+"""
+
+from __future__ import annotations
+
+import getpass
+import logging
+import os
+import re
+from datetime import datetime
+from pathlib import Path
+
+from utils.usdproject import ASSET_UNIT_TYPE, asset_unit_name
+
+PUBLISH_KEY = "projLauncherPublish"          # customLayerData on department layers
+USER_DATA_KEY = "projlauncher_asset_publish"  # node user data: "1" = managed node
+EXPORT_VAR = "$ASSET_EXPORT_DIR"
+VERSION_RE = re.compile(r"^v(\d{3,})$")
+
+
+# --------------------------------------------------------------------------- #
+# Asset task context (from the launcher's environment variables)
+# --------------------------------------------------------------------------- #
+
+def asset_context(env: dict | None = None) -> dict | None:
+    """
+    The current asset task, or None outside one.
+
+    Returns:
+        dict: type, name, unit, task, export_dir (Path).
+    """
+    env = os.environ if env is None else env
+    if env.get("TASK_LEVEL") != "asset":
+        return None
+    project = env.get("PROJECT_PATH")
+    shot_path = Path(env.get("SHOT_PATH", ""))
+    asset_type, name = env.get("ASSET_TYPE"), env.get("ASSET_NAME")
+    if not (project and asset_type and name and shot_path.name):
+        return None
+    task = shot_path.name
+    return {
+        "type": asset_type,
+        "name": name,
+        "unit": env.get("ASSET_UNIT") or asset_unit_name(asset_type, name),
+        "task": task,
+        "export_dir": export_dir(project, asset_type, name, task),
+    }
+
+
+def export_dir(project: str | Path, asset_type: str, name: str, task: str) -> Path:
+    """Where Component Builder exports of an asset task are versioned."""
+    return Path(project) / "publish" / "assets" / asset_type / name / task / "component"
+
+
+def next_version_dir(folder: Path) -> Path:
+    """The next free vNNN folder in `folder` (v001 when there is none)."""
+    numbers = [int(m.group(1)) for p in folder.glob("v*")
+               if p.is_dir() and (m := VERSION_RE.match(p.name))]
+    return folder / f"v{max(numbers, default=0) + 1:03d}"
+
+
+# --------------------------------------------------------------------------- #
+# Component Output setup (scripts/lop/componentoutput_OnCreated.py)
+# --------------------------------------------------------------------------- #
+
+PRE_RENDER = "from hio import asset_publish; asset_publish.pre_export(hou.pwd())"
+POST_RENDER = "from hio import asset_publish; asset_publish.post_export(hou.pwd())"
+
+
+def on_created(node) -> bool:
+    """Point a new Component Output at the asset task. Returns True if set up."""
+    ctx = asset_context()
+    if ctx is None:
+        return False
+    try:
+        node.parm("rootprim").set(f"/{ctx['name']}")
+        node.parm("lopoutput").set(f"{EXPORT_VAR}/latest/{ctx['name']}.usd")
+        for script, code in (("prerender", PRE_RENDER), ("postrender", POST_RENDER)):
+            node.parm(f"t{script}").set(True)
+            node.parm(script).set(code)
+            node.parm(f"l{script}").set("python")
+        node.setUserData(USER_DATA_KEY, "1")
+        node.setComment(f"Publishes to asset/{ctx['unit']} ({ctx['task']})")
+        from hio import publish_record
+        publish_record._add_comment_parm(node)
+    except Exception:
+        logging.exception("Could not set up %s for publishing", node.path())
+        return False
+    logging.debug("Component Output %s set up for asset/%s %s",
+                  node.path(), ctx["unit"], ctx["task"])
+    return True
+
+
+def _component_output(node):
+    """The Component Output LOP for `node`: pre/post-render scripts run with
+    hou.pwd() set to the USD ROP inside it."""
+    while node is not None and node.type().name().split("::")[0] != "componentoutput":
+        node = node.parent()
+    return node
+
+
+def _managed(node) -> bool:
+    """True if the node publishes: set up by on_created and its Location
+    still points into $ASSET_EXPORT_DIR (the user did not redirect it)."""
+    if node is None or node.userData(USER_DATA_KEY) != "1":
+        return False
+    return node.parm("lopoutput").unexpandedString().startswith(EXPORT_VAR)
+
+
+def pre_export(node) -> None:
+    """Pre-render: send this export to the next version folder."""
+    node = _component_output(node)
+    ctx = asset_context()
+    if ctx is None or not _managed(node):
+        return
+    folder = next_version_dir(ctx["export_dir"])
+    path = f"{EXPORT_VAR}/{folder.name}/{ctx['name']}.usd"
+    node.parm("lopoutput").set(path)
+    node.setUserData("projlauncher_export", str(folder / f"{ctx['name']}.usd"))
+    logging.info("Component export -> %s", folder)
+
+
+def post_export(node) -> str | None:
+    """Post-render: publish the export into the asset unit and put the
+    Location back on 'latest' for the next export."""
+    node = _component_output(node)
+    ctx = asset_context()
+    if ctx is None or not _managed(node):
+        return None
+    exported = node.userData("projlauncher_export")
+    node.parm("lopoutput").set(f"{EXPORT_VAR}/latest/{ctx['name']}.usd")
+    if not exported or not Path(exported).is_file():
+        logging.warning("Component export not found, nothing published: %s", exported)
+        return None
+    hip = None
+    try:
+        import hou
+        hip = hou.hipFile.path()
+    except Exception:
+        pass
+    path = publish_department(ctx["unit"], ctx["task"], ctx["name"], exported,
+                              export_root=ctx["export_dir"], hip=hip)
+    _write_record(path, node, exported)
+    return path
+
+
+def _write_record(hpr_path: str, node, exported) -> None:
+    """Publish record (utils/store.py) next to the department version just
+    saved, so the launcher lists it with user, comment and source hip."""
+    try:
+        import shotbuilder
+        from hio import publish_record
+        version_file = shotbuilder.HprUri(hpr_path).resolvedPath()
+        publish_record.write_for(version_file, node,
+                                 extra={"component_file": str(exported)})
+    except Exception:
+        logging.exception("Could not write the publish record of %s", hpr_path)
+
+
+# --------------------------------------------------------------------------- #
+# Department layer versions
+# --------------------------------------------------------------------------- #
+
+def publish_department(unit: str, task: str, root_prim: str, component_file: str | Path,
+                       export_root: str | Path | None = None, hip: str | None = None) -> str:
+    """
+    Write the next version of an asset unit's department layer (e.g.
+    hpr:asset/prop_chair/model.usda) with /<root_prim> referencing
+    `component_file`. Earlier references into `export_root` (older exports
+    of the same task) are replaced; anything else in the layer is kept.
+
+    Returns:
+        str: The department layer's hpr path.
+    """
+    import shotbuilder
+    from pxr import Sdf
+
+    config = shotbuilder.ProjectConfig()
+    sub = f"./{task}.usda"
+    if sub not in config.subLayersForType(ASSET_UNIT_TYPE):
+        raise ValueError(f"'{task}' is not a department layer of asset units "
+                         f"({', '.join(config.subLayersForType(ASSET_UNIT_TYPE))}).")
+    folder = config.unitLayerPath(ASSET_UNIT_TYPE, unit).rsplit("/", 1)[0]
+    path = f"{folder}/{task}.usda"
+
+    layer = Sdf.Layer.FindOrOpen(path)
+    if layer is None:
+        raise RuntimeError(f"{path} does not exist yet; launch the asset task from "
+                           "the launcher (or run the Shot Builder sync) first.")
+    layer.Reload()
+
+    # Absolute: relative paths in an hpr: layer are anchored to its hpr:
+    # identifier, not to the version file on disk, and would not resolve
+    component_file = Path(component_file).resolve()
+    asset_path = component_file.as_posix()
+    old_root = Path(export_root).resolve() if export_root else component_file.parent.parent
+
+    spec = layer.GetPrimAtPath(f"/{root_prim}") or Sdf.CreatePrimInLayer(layer, f"/{root_prim}")
+    if spec.specifier != Sdf.SpecifierDef:
+        spec.specifier = Sdf.SpecifierOver
+    def ours(ref) -> bool:
+        return os.path.isabs(ref.assetPath) and str(Path(ref.assetPath)).startswith(str(old_root))
+
+    kept = [r for r in spec.referenceList.prependedItems if not ours(r)]
+    spec.referenceList.prependedItems = [Sdf.Reference(asset_path)] + kept
+    layer.defaultPrim = root_prim
+    layer.comment = f"{task} publish: Component Builder export {component_file.parent.name}"
+    data = dict(layer.customLayerData)
+    data[PUBLISH_KEY] = {
+        "file": asset_path,
+        "user": getpass.getuser(),
+        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "hip": hip or "",
+    }
+    layer.customLayerData = data
+    layer.Save(True)              # HPR writes the next version
+    logging.info("Published %s -> %s", component_file, path)
+    return path

@@ -11,6 +11,7 @@ Classes:
 - Sequence: Represents a sequence inside an episode or job, containing shots.
 - Shot: Represents a single shot with a frame range.
 - Asset: Represents a standalone asset with a frame range.
+- Set: Represents a set (location) that sequences and shots link.
 
 These classes serve as lightweight containers for organizing and managing
 hierarchical project data. They also provide readable `__str__` and
@@ -86,14 +87,17 @@ class Episode:
 class Sequence:
     """Represents a sequence inside an episode or job, containing shots."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, set_name: str | None = None):
         """
         Initialize a Sequence.
 
         Args:
             name (str): The name of the sequence.
+            set_name (str | None): Set its shots use (Shot Builder set
+                unit), or None.
         """
         self.name = name
+        self.set_name = set_name
         self.shots: dict[str, Shot] = {}
 
     def __str__(self):
@@ -106,16 +110,19 @@ class Sequence:
 class Shot:
     """Represents a shot inside a sequence, defined by a frame range."""
 
-    def __init__(self, name: str, frange: tuple[int, int]):
+    def __init__(self, name: str, frange: tuple[int, int], set_name: str | None = None):
         """
         Initialize a Shot.
 
         Args:
             name (str): The name of the shot.
             frange (tuple[int, int]): Start and end frame numbers.
+            set_name (str | None): Set for this shot only, on top of its
+                sequence's; None to use the sequence's.
         """
         self.name = name
         self.frange = frange
+        self.set_name = set_name
         self.leaf = True  # marks this as a leaf node in the hierarchy
 
     def __str__(self):
@@ -150,3 +157,24 @@ class Asset:
             f"<Asset type={self.type!r} name={self.name!r} "
             f"frange={self.frange} leaf={self.leaf}>"
         )
+
+
+class Set:
+    """Represents a set: a location shots happen in (e.g. "forest_clearing"),
+    assembled from published assets. Becomes a Shot Builder set unit."""
+
+    def __init__(self, name: str):
+        """
+        Initialize a Set.
+
+        Args:
+            name (str): The name of the set.
+        """
+        self.name = name
+        self.leaf = True  # marks this as a leaf node in the hierarchy
+
+    def __str__(self):
+        return f"Set(name={self.name})"
+
+    def __repr__(self):
+        return f"<Set name={self.name!r}>"

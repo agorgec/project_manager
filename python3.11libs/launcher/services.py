@@ -17,6 +17,30 @@ from PyQt6.QtWidgets import QMessageBox
 
 from utils.usdproject import task_env
 
+LAUNCHER_ROOT = Path(__file__).resolve().parents[2]   # proj_launcher/
+
+
+def houdini_path(existing: str | None = None) -> str:
+    """
+    HOUDINI_PATH for a launched Houdini: the launcher's folder first, then
+    whatever was set already, ending in "&" (Houdini's default paths).
+    """
+    existing = os.environ.get("HOUDINI_PATH", "") if existing is None else existing
+    parts = [p for p in existing.split(";") if p and p != str(LAUNCHER_ROOT)]
+    if "&" not in parts:
+        parts.append("&")
+    return ";".join([str(LAUNCHER_ROOT)] + parts)
+
+
+def _size(n_bytes: int) -> str:
+    """Human size with the same precision for every value (e.g. 30.2 GB, 1.8 TB)."""
+    value = float(n_bytes)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024:
+            return f"{value:,.1f} {unit}"
+        value /= 1024
+    return f"{value:,.1f} TB"
+
 
 class Services:
     """
@@ -63,7 +87,7 @@ class Services:
         self.launcher.usage_bar.setFormat(f"Free: {free_gb:.1f} GB  (%p%)")
         self.launcher.usage_bar.setValue(percentage)
         self.launcher.usage_label.setText(
-            f"{free_gb:,.1f} GB free of {total_gb:,.0f} GB"
+            f"{_size(usage.free)} free of {_size(usage.total)}"
         )
 
     def _calc_proj_usage(self):
@@ -183,15 +207,36 @@ class Services:
                 pc.ensure_sequence_tasks(Path(*key_path[1:]))
             except OSError:
                 logging.exception("Could not create sequence task folders")
+        elif level_env["TASK_LEVEL"] == "set":
+            try:
+                pc.ensure_set_tasks(key_path[-1])
+            except OSError:
+                logging.exception("Could not create set task folders")
+        elif level_env["TASK_LEVEL"] == "asset" and len(key_path) == 3:
+            # Assets made before the model task existed have no model folders
+            try:
+                pc.ensure_asset_tasks(key_path[1], key_path[2])
+            except OSError:
+                logging.exception("Could not create asset task folders")
 
         project_env = {
             "PROJECT_PATH": project_path,
             "HOUDINI_SHOTBUILDER_PROJECT_PATH": f"{project_path}/publish/usd/project.json",
             "SHOT_PATH": f"{project_path}/{shot_path}/{task}",
+            # The launcher's Houdini files (pythonrc.py: Shot Builder sync and
+            # playbar; scripts/lop/*_OnCreated.py: Component/Shot Output
+            # publish and render setup) are only found on HOUDINI_PATH
+            "HOUDINI_PATH": houdini_path(),
             "UP_AXIS": str(settings.get("up_axis", "Y")),
             "METERS_PER_UNIT": str(settings.get("meters_per_unit", 1.0)),
         }
         project_env.update(level_env)
+        if level_env.get("ASSET_NAME") and level_env.get("ASSET_TYPE"):
+            # Component Builder exports of this task (hio.asset_publish)
+            project_env["ASSET_EXPORT_DIR"] = (
+                f"{project_path}/publish/assets/{level_env['ASSET_TYPE']}/"
+                f"{level_env['ASSET_NAME']}/{task}/component"
+            )
         if branch:
             project_env["BRANCH"] = branch
         if hip_file:
@@ -238,6 +283,40 @@ class Services:
             project_env["SHOT_PATH"],
             f" ({Path(hip_file).name})" if hip_file else "",
         )
+        return True
+
+    def open_in_usdview(self, usd_file) -> bool:
+        """
+        Open a published USD file in Houdini's usdview (new tmux window, with
+        houdini_env and the job's Shot Builder project so hpr: paths resolve).
+        """
+        usd_file = Path(usd_file)
+        if not usd_file.is_file():
+            QMessageBox.warning(self.launcher, "Cannot open in usdview",
+                                f"File not found:\n{usd_file}")
+            return False
+        if not shutil.which("tmux"):
+            QMessageBox.warning(self.launcher, "Cannot open in usdview",
+                                "tmux was not found on PATH.")
+            return False
+        project_path = str(self.launcher.proj_control.job_path)
+        cmd = ["tmux", "new-window", "-n", f"usdview-{usd_file.stem}",
+               "-e", f"PROJECT_PATH={project_path}",
+               "-e", f"HOUDINI_SHOTBUILDER_PROJECT_PATH={project_path}/publish/usd/project.json",
+               "-e", f"USD_TO_OPEN={usd_file}",
+               "fish", "-c", "houdini_env; usdview $USD_TO_OPEN; exec fish"]
+        logging.debug("Running command: %s", cmd)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as e:
+            logging.exception("Failed to start tmux")
+            QMessageBox.warning(self.launcher, "Cannot open in usdview", str(e))
+            return False
+        if result.returncode != 0:
+            QMessageBox.warning(self.launcher, "Cannot open in usdview",
+                                result.stderr.strip() or "tmux new-window failed.")
+            return False
+        logging.info("Opened %s in usdview", usd_file.name)
         return True
 
     # ---------------------- File Manager ---------------------- #
