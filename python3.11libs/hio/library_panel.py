@@ -182,32 +182,18 @@ class LibraryPanel(QtWidgets.QWidget):
         b.add_action("Reference into stage", reference_into_stage,
                      tooltip="Asset Reference LOP per asset, always the latest version")
         b.add_action("Copy path", copy_path, tooltip="hpr: path of the asset")
-        sync = QtWidgets.QPushButton("Update catalogs")
-        sync.setToolTip("Rebuild the category .db files from the publish folder")
-        sync.clicked.connect(self._sync)
-        b.d_buttons.addWidget(sync)
         if not job:
-            pick = QtWidgets.QPushButton("Open job...")
+            pick = QtWidgets.QPushButton("Open job…")
+            pick.setProperty("variant", "ghost")
             pick.clicked.connect(self._pick_job)
-            b.d_buttons.addWidget(pick)
-
-    def _sync(self):
-        if not self.browser.job:
-            return
-        try:
-            reports = library.sync(self.browser.job)
-        except Exception as e:
-            logging.exception("Asset library sync failed")
-            QtWidgets.QMessageBox.warning(self, "Asset library", str(e))
-            return
-        self.browser.refresh()
-        written = sum(r.written for r in reports)
-        hou.ui.setStatusMessage(f"Asset library: {written} assets in {len(reports)} catalogs")
+            layout.addWidget(pick)
+            self._pick = pick
 
     def _pick_job(self):
         folder = QtWidgets.QFileDialog.getExistingDirectory(self, "Job folder")
         if folder:
             self.browser.set_job(folder)
+            self._pick.hide()
 
 
 def create_widget():

@@ -120,6 +120,8 @@ def app():
 @pytest.fixture
 def browser(app, job):
     from assetlib.browser import AssetBrowser
+    QtCore = pytest.importorskip("PySide6.QtCore")
+    QtCore.QSettings("proj_launcher", "asset_library").clear()    # default sort and size
     w = AssetBrowser(job)
     yield w
     w.deleteLater()
@@ -139,7 +141,7 @@ def test_browser_filters(browser):
     browser.search.setText("hum")
     assert browser.visible_keys() == ["character/crowd_a", "character/hero"]
     browser.search.clear()
-    chips = {c.text(): c for c in browser.tag_row.findChildren(QtWidgets.QToolButton)}
+    chips = {c.property("tag"): c for c in browser.tag_row.findChildren(QtWidgets.QToolButton)}
     assert "hero" in chips
     chips["hero"].setChecked(True)
     assert browser.visible_keys() == ["character/hero", "vehicle/truck"]
@@ -167,3 +169,74 @@ def test_browser_refresh_keeps_selection(browser, job):
     browser.refresh()
     assert [a.key for a in browser.selected_assets()] == ["prop/chair"]
     assert "oak" in browser.selected_assets()[0].tags
+
+
+def test_browser_sort_and_empty_state(browser, job):
+    browser.sort.setCurrentIndex(browser.sort.findData("name"))
+    assert browser.visible_keys() == ["prop/chair", "character/crowd_a", "vehicle/drone",
+                                      "character/hero", "vehicle/truck"]
+    browser.sort.setCurrentIndex(browser.sort.findData("category"))
+    browser.search.setText("nothing-like-this")
+    assert browser.visible_keys() == []
+    assert browser.grid_stack.currentWidget() is browser.empty
+    assert "No assets match" in browser.empty.text()
+
+
+def test_browser_tag_chips_show_counts(browser):
+    chips = {c.property("tag"): c.text() for c in browser.tag_row.findChildren(QtWidgets.QToolButton)
+             if c.property("tag")}
+    assert chips["hero"] == "hero  2"
+
+
+def test_info_dialog_values(app, job):
+    from assetlib.browser import AssetInfoDialog
+    a = library.asset(job, "vehicle", "truck")
+    d = AssetInfoDialog(a, library.tag_vocabulary(job))
+    d.new_tags.setText("Big Truck, rusty")
+    d.status.setCurrentIndex(d.status.findData("review"))
+    values = d.values()
+    assert values["tags"] == sorted(set(a.tags) | {"big_truck", "rusty"})
+    assert values["status"] == "review"
+    library.set_asset_info(job, "vehicle", "truck", **values)
+    assert library.asset(job, "vehicle", "truck").status == "review"
+
+
+def test_manage_browser_adds_category(app, job, monkeypatch):
+    from assetlib.browser import AssetBrowser
+    w = AssetBrowser(job, manage=True)
+    changed = []
+    w.libraryChanged.connect(lambda: changed.append(True))
+    monkeypatch.setattr(QtWidgets.QInputDialog, "getText", lambda *a, **k: ("Weapon", True))
+    w._new_category()
+    assert "weapon" in library.categories(job)
+    assert library.catalog_path(job, "weapon").is_file()
+    assert changed
+
+
+def test_launcher_library_view_runs_with_pyqt6(job, tmp_path):
+    """The launcher (PyQt6) hosts the same browser: run it in its own process."""
+    pytest.importorskip("PyQt6.QtWidgets", exc_type=ImportError)
+    import subprocess
+    script = tmp_path / "run.py"
+    script.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'python3.11libs')!r})\n"
+        "from PyQt6.QtWidgets import QApplication\n"
+        "app = QApplication([])\n"
+        "from launcher.launcher import Launcher\n"
+        "from assetlib import qt\n"
+        f"w = Launcher({str(Path(job).parent)!r})\n"
+        f"w.project_combo.setCurrentIndex(w.project_combo.findText({Path(job).name!r}))\n"
+        "w.show_library_view()\n"
+        "b = w.library_view.browser\n"
+        "assert qt.BINDING == 'PyQt6'\n"
+        "assert 'vehicle/truck' in b.visible_keys(), b.visible_keys()\n"
+        "b.select(['character/hero'])\n"
+        "w.library_view.go_to_asset(b.selected_assets())\n"
+        "assert w.view_tabs.currentIndex() == 0\n"
+        "assert w.shot_panel.key_path == ['assets', 'character', 'hero'], w.shot_panel.key_path\n"
+        "print('OK')\n")
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    out = subprocess.run([sys.executable, str(script)], capture_output=True, text=True,
+                         timeout=120, env=env)
+    assert "OK" in out.stdout, out.stderr[-2000:]

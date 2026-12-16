@@ -81,6 +81,17 @@ class Asset:
         """Newest publish of any department."""
         return max(self.departments.values(), key=lambda r: r.time, default=None)
 
+    @property
+    def published_at(self) -> str:
+        """ISO time of the newest publish ("" if never published)."""
+        latest = self.latest
+        return latest.time if latest else ""
+
+    def unit_layer(self, job_path) -> Path:
+        """The unit layer on disk: <job>/publish/usd/asset/<unit>/asset.usda."""
+        return (Path(job_path) / "publish" / "usd" / ASSET_UNIT_TYPE / self.unit
+                / f"{ASSET_UNIT_TYPE}.usda")
+
     def versions_label(self) -> str:
         """e.g. "lookdev v002, model v003"."""
         return ", ".join(f"{Path(layer).stem} {rec.label}"
@@ -205,6 +216,49 @@ def set_asset_info(job_path, category: str, name: str, *, tags=None, add_tags=No
     if sync_catalog:
         write_assets(job_path, category, [asset])
     return asset
+
+
+def rename_tag(job_path, old: str, new: str) -> list[Asset]:
+    """
+    Rename a tag on every asset and in the vocabulary (merging it into `new`
+    if that exists), then refresh the catalogs. Returns the changed assets.
+    """
+    old, new = normalize_tag(old), normalize_tag(new)
+    if not old or not new:
+        raise ValueError("Tags cannot be empty.")
+    return _edit_tag(job_path, old, new)
+
+
+def delete_tag(job_path, tag: str) -> list[Asset]:
+    """Remove a tag from every asset and from the vocabulary."""
+    tag = normalize_tag(tag)
+    if not tag:
+        raise ValueError("Tags cannot be empty.")
+    return _edit_tag(job_path, tag, None)
+
+
+def _edit_tag(job_path, old: str, new: str | None) -> list[Asset]:
+    changed: list[tuple[str, str, dict]] = []
+    with SettingsManager(Path(job_path)).locked() as settings:
+        for cat, type_node in _asset_types(settings).items():
+            for name, node in _asset_nodes(type_node).items():
+                tags = set(node.get("tags", []))
+                if old not in tags:
+                    continue
+                tags.discard(old)
+                if new:
+                    tags.add(new)
+                node["tags"] = sorted(tags)
+                changed.append((cat, name, node))
+        lib = settings.setdefault("library", {})
+        vocab = set(lib.get("tags", [])) - {old}
+        if new:
+            vocab.add(new)
+        lib["tags"] = sorted(vocab)
+    assets = [_asset(job_path, cat, name, node) for cat, name, node in changed]
+    for cat in sorted({a.category for a in assets}):
+        write_assets(job_path, cat, [a for a in assets if a.category == cat and a.published])
+    return assets
 
 
 # --------------------------------------------------------------------------- #

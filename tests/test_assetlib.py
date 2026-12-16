@@ -203,3 +203,29 @@ def test_asset_lookup(job):
     assert library.asset(job, "vehicle", "truck").unit == "veh_truck"
     with pytest.raises(KeyError):
         library.asset(job, "vehicle", "boat")
+
+
+def test_rename_and_delete_tag(tmp_path):
+    job = make_sample_job(tmp_path)
+    library.sync(job)
+    users = [a.key for a in library.scan(job) if "hero" in a.tags]
+    changed = library.rename_tag(job, "hero", "Main Hero")
+    assert sorted(a.key for a in changed) == sorted(users)
+    tags = {a.key: a.tags for a in library.scan(job)}
+    assert all("main_hero" in tags[k] and "hero" not in tags[k] for k in users)
+    vocab = library.tag_vocabulary(job)
+    assert "main_hero" in vocab and "hero" not in vocab
+    cat = Catalog(library.catalog_path(job, "vehicle"))
+    truck = next(i for i in cat.items() if i.key == "vehicle/truck")
+    assert "main_hero" in truck.tags and "hero" not in truck.tags
+    library.delete_tag(job, "main_hero")
+    assert not any("main_hero" in a.tags for a in library.scan(job))
+    assert "main_hero" not in library.tag_vocabulary(job)
+
+
+def test_unit_layer_and_published_at(tmp_path):
+    job = make_sample_job(tmp_path)
+    truck = library.asset(job, "vehicle", "truck")
+    assert truck.unit_layer(job) == Path(job) / "publish/usd/asset/veh_truck/asset.usda"
+    assert truck.published_at == truck.latest.time
+    assert library.asset(job, "prop", "lamp").published_at == ""

@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QFrame,
     QSplitter,
+    QStackedWidget,
     QTabBar,
     QHBoxLayout,
     QVBoxLayout,
@@ -201,7 +202,19 @@ class Launcher(QWidget):
             if label is not None:
                 brand.addWidget(label)
         row.addLayout(brand)
-        row.addSpacing(24)
+        row.addSpacing(16)
+
+        # PROJECTS (tree and tasks) or LIBRARY (the job's asset library)
+        self.view_tabs = QTabBar(bar)
+        self.view_tabs.setObjectName("tree_tabs")
+        self.view_tabs.setExpanding(False)
+        self.view_tabs.setDrawBase(False)
+        for label, tip in (("PROJECTS", "Shots, assets and sets with their tasks"),
+                           ("LIBRARY", "Published assets: browse, tag, open in usdview")):
+            self.view_tabs.setTabToolTip(self.view_tabs.addTab(label), tip)
+        self.view_tabs.currentChanged.connect(self._on_view_changed)
+        row.addWidget(self.view_tabs)
+        row.addSpacing(16)
 
         def field(text: str) -> QLabel:
             label = QLabel(text)
@@ -377,7 +390,36 @@ class Launcher(QWidget):
         splitter.setSizes([340, 860])
         tree_card.setMinimumWidth(300)
         self.shot_panel.setMinimumWidth(420)
-        main_layout.insertWidget(index, splitter, 1)
+        # PROJECTS view; the LIBRARY view is added on first use
+        self.view_stack = QStackedWidget()
+        self.view_stack.addWidget(splitter)
+        self.library_view = None
+        main_layout.insertWidget(index, self.view_stack, 1)
+
+    # ------------------------------------------
+    # PROJECTS / LIBRARY views
+    # ------------------------------------------
+    def _library_shown(self) -> bool:
+        return self.library_view is not None and self.view_stack.currentWidget() is self.library_view
+
+    def _on_view_changed(self, index: int) -> None:
+        if not hasattr(self, "view_stack"):
+            return
+        library = index == 1
+        if library and self.library_view is None:
+            from launcher.library_view import LibraryView
+            self.library_view = LibraryView(self)
+            self.view_stack.addWidget(self.library_view)
+        self.view_stack.setCurrentIndex(1 if library else 0)
+        self.search_bar.setVisible(not library)       # the library has its own search
+        if library:
+            self.library_view.sync_job()
+
+    def show_projects_view(self) -> None:
+        self.view_tabs.setCurrentIndex(0)
+
+    def show_library_view(self) -> None:
+        self.view_tabs.setCurrentIndex(1)
 
     # ------------------------------------------
     # Tabs, '+ New' and selection context
@@ -823,6 +865,8 @@ class Launcher(QWidget):
             self.fill_activity()
         if getattr(self.shot_panel, "key_path", None):
             self.shot_panel.refresh()
+        if self._library_shown():
+            self.library_view.browser.refresh()
         logging.debug("Live update: %d new or recorded versions", len(new_files))
         return True
 
@@ -1036,6 +1080,8 @@ class Launcher(QWidget):
         self._populate_episodes()
         self._populate_sequences()
         self.tree_setter.reload()
+        if self._library_shown():
+            self.library_view.sync_job()
 
     def on_episode_changed(self):
         """Handle episode change event."""
