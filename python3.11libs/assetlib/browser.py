@@ -43,7 +43,7 @@ MIME_TYPE = "application/x-assetlib-asset"
 ALL = ""                                   # category filter: every category
 TILE_MIN, TILE_MAX, TILE_DEFAULT = 112, 288, 168
 THUMB_ASPECT = 0.75                        # thumbnail height / width in the grid
-CARD_TEXT = 46                             # name and sub line under the thumbnail
+CARD_TEXT = 54                             # name and sub line under the thumbnail
 CARD_MARGIN = 5
 SORTS = (("category", "Category"), ("name", "Name"), ("newest", "Newest publish"),
          ("status", "Status"))
@@ -69,9 +69,8 @@ QWidget#library_body, QWidget#library_actions, QWidget#library_tags, QWidget#lib
 QListWidget#library_categories { background-color: #161618; border: none; padding: 0px; }
 QListView#library_grid { background-color: #161618; border: none; }
 QScrollArea#library_details_scroll { background-color: transparent; border: none; }
-QToolButton#tag_chip { background-color: transparent; color: #c8c8cc; border: 1px solid #2c2c30;
-    border-radius: 2px; padding: 2px 8px;
-    font-family: "Space Mono", "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 11px; }
+QToolButton#tag_chip { background-color: #1c1c1f; color: #d6d6da; border: 1px solid #34343a;
+    border-radius: 2px; padding: 3px 9px; font-size: 12px; }
 QToolButton#tag_chip:hover { border-color: #55555a; color: #ececec; }
 QToolButton#tag_chip:checked { background-color: #2a1d12; border-color: #ff8a1f; color: #ff9d40; }
 QToolButton#tag_clear, QToolButton#library_add { background: transparent; border: none;
@@ -80,11 +79,10 @@ QToolButton#tag_clear, QToolButton#library_add { background: transparent; border
 QToolButton#tag_clear:hover, QToolButton#library_add:hover { color: #ff8a1f; }
 QToolButton#library_add { font-size: 15px; font-weight: 700; }
 QLabel#library_title { font-size: 18px; font-weight: 700; }
-QLabel#library_path { color: #8a8a90; font-size: 11px;
+QLabel#library_path { color: #a8a8ae; font-size: 12px;
     font-family: "Space Mono", "JetBrains Mono", "DejaVu Sans Mono", monospace; }
 QLabel#library_empty { color: #8a8a90; }
-QLabel[role="status"] { border-radius: 2px; padding: 1px 8px; font-size: 11px; font-weight: 700;
-    font-family: "Space Mono", "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+QLabel[role="status"] { border-radius: 2px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
 QSlider#library_zoom::groove:horizontal { height: 2px; background: #2c2c30; }
 QSlider#library_zoom::handle:horizontal { background: #8a8a90; width: 10px; margin: -5px 0px;
     border-radius: 5px; }
@@ -391,13 +389,15 @@ class AssetCardDelegate(QtWidgets.QStyledItemDelegate):
         p.drawLine(QtCore.QPointF(r.left(), r.top() + th), QtCore.QPointF(r.right(), r.top() + th))
 
         # badges on the thumbnail: status (left), latest version (right)
-        badge_font = mono(10, bold=True)
+        badge_font = QtGui.QFont(option.font)
+        badge_font.setPixelSize(11)
+        badge_font.setBold(True)
         p.setFont(badge_font)
         fm = QtGui.QFontMetrics(badge_font)
         colour = QtGui.QColor(STATUS_COLOURS.get(asset.status, MUTED))
         text = asset.status.upper()
         bw = fm.horizontalAdvance(text) + 18
-        badge = QtCore.QRectF(r.left() + 6, r.top() + 6, bw, 18)
+        badge = QtCore.QRectF(r.left() + 6, r.top() + 6, bw, 20)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QtGui.QColor(15, 15, 16, 210))
         p.drawRoundedRect(badge, 2, 2)
@@ -408,35 +408,45 @@ class AssetCardDelegate(QtWidgets.QStyledItemDelegate):
         latest = asset.latest
         if latest is not None:
             text = latest.label
-            bw = fm.horizontalAdvance(text) + 12
-            badge = QtCore.QRectF(r.right() - 6 - bw, r.top() + 6, bw, 18)
+            p.setFont(mono(11, bold=True))
+            bw = QtGui.QFontMetrics(mono(11, bold=True)).horizontalAdvance(text) + 12
+            badge = QtCore.QRectF(r.right() - 6 - bw, r.top() + 6, bw, 20)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QtGui.QColor(15, 15, 16, 210))
             p.drawRoundedRect(badge, 2, 2)
             p.setPen(QtGui.QColor(TEXT))
             p.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
 
-        # name and sub line
-        text_rect = QtCore.QRectF(r.left() + 10, r.top() + th + 6, r.width() - 20, CARD_TEXT - 10)
+        # name, then category and departments with the age on the right
+        text_rect = QtCore.QRectF(r.left() + 10, r.top() + th + 7, r.width() - 20, CARD_TEXT - 13)
         name_font = QtGui.QFont(option.font)
-        name_font.setPixelSize(13)
+        name_font.setPixelSize(14)
         name_font.setBold(True)
         p.setFont(name_font)
         p.setPen(QtGui.QColor(TEXT if asset.published else MUTED))
         name = QtGui.QFontMetrics(name_font).elidedText(asset.name, Qt.TextElideMode.ElideRight,
                                                         int(text_rect.width()))
         p.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, name)
-        sub_font = mono(10)
+        sub_font = QtGui.QFont(option.font)
+        sub_font.setPixelSize(12)
         p.setFont(sub_font)
-        p.setPen(QtGui.QColor(MUTED))
+        fm = QtGui.QFontMetrics(sub_font)
+        bottom = Qt.AlignmentFlag.AlignBottom
         if asset.published:
             n = len(asset.departments)
-            sub = f"{asset.category} · {n} dept{'s' if n != 1 else ''} · {ago(asset.published_at)}"
+            sub = f"{asset.category} · {n} dept{'s' if n != 1 else ''}"
+            age = ago(asset.published_at)
         else:
-            sub = f"{asset.category} · not published"
-        sub = QtGui.QFontMetrics(sub_font).elidedText(sub, Qt.TextElideMode.ElideRight,
-                                                      int(text_rect.width()))
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, sub)
+            sub, age = f"{asset.category} · not published", ""
+        age_w = fm.horizontalAdvance(age) + 8 if age else 0
+        if age and age_w < text_rect.width() / 2:
+            p.setPen(QtGui.QColor(FAINT if not selected else MUTED))
+            p.drawText(text_rect, Qt.AlignmentFlag.AlignRight | bottom, age)
+        else:
+            age_w = 0
+        p.setPen(QtGui.QColor(MUTED))
+        sub = fm.elidedText(sub, Qt.TextElideMode.ElideRight, int(text_rect.width() - age_w))
+        p.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | bottom, sub)
 
         # outline
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -453,7 +463,7 @@ class CategoryDelegate(QtWidgets.QStyledItemDelegate):
     """Category rows: name on the left, asset count on the right."""
 
     def sizeHint(self, option, index):
-        return QtCore.QSize(120, 30)
+        return QtCore.QSize(120, 32)
 
     def paint(self, p, option, index):
         selected = bool(option.state & QtWidgets.QStyle.StateFlag.State_Selected)
@@ -465,12 +475,12 @@ class CategoryDelegate(QtWidgets.QStyledItemDelegate):
         if selected:
             p.fillRect(QtCore.QRect(r.left(), r.top(), 2, r.height()), QtGui.QColor(ACCENT))
         font = QtGui.QFont(option.font)
-        font.setPixelSize(13)
+        font.setPixelSize(14)
         p.setFont(font)
         p.setPen(QtGui.QColor(ACCENT if selected else TEXT))
         p.drawText(r.adjusted(14, 0, -40, 0), Qt.AlignmentFlag.AlignVCenter,
                    str(index.data(Qt.ItemDataRole.DisplayRole)))
-        p.setFont(mono(11))
+        p.setFont(mono(12))
         p.setPen(QtGui.QColor(MUTED))
         p.drawText(r.adjusted(0, 0, -12, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                    str(index.data(COUNT_ROLE)))
@@ -616,19 +626,28 @@ class AssetBrowser(QtWidgets.QWidget):
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 1)
         split.setStretchFactor(2, 0)
-        split.setSizes([180, 720, 320])
+        split.setSizes([180, 760, 300])
+        state = self._prefs.value("splitter")
+        if state is not None:
+            try:
+                split.restoreState(state)
+            except TypeError:
+                pass
+        split.splitterMoved.connect(lambda *_: self._prefs.setValue("splitter", split.saveState()))
         self._show_details([])
 
     def _build_categories(self) -> QtWidgets.QWidget:
         frame, col = self._card()
         col.setContentsMargins(0, 10, 0, 10)
         head = QtWidgets.QHBoxLayout()
-        head.setContentsMargins(14, 0, 8, 0)
+        head.setContentsMargins(14, 0, 10, 0)
         head.addWidget(section("CATEGORIES"))
         head.addStretch(1)
-        self.add_category_btn = QtWidgets.QToolButton()
-        self.add_category_btn.setObjectName("library_add")
-        self.add_category_btn.setText("+")
+        self.add_category_btn = QtWidgets.QPushButton("+")
+        self.add_category_btn.setObjectName("new_btn")
+        self.add_category_btn.setProperty("variant", "primary")
+        self.add_category_btn.setFixedSize(28, 26)
+        self.add_category_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.add_category_btn.setToolTip("New category (an asset type with its own catalog)")
         self.add_category_btn.clicked.connect(self._new_category)
         self.add_category_btn.setVisible(self.manage)
@@ -674,9 +693,9 @@ class AssetBrowser(QtWidgets.QWidget):
             self.status.addItem(STATUS_LABELS.get(s, s.capitalize()), s)
         self.status.currentIndexChanged.connect(self._apply_filter)
         self.sort = QtWidgets.QComboBox()
-        self.sort.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToContents)
         for key, label in SORTS:
-            self.sort.addItem(f"Sort: {label}", key)
+            self.sort.addItem(label, key)
+        self.sort.setToolTip("Sort order")
         self.sort.setCurrentIndex(max(0, self.sort.findData(self._prefs.value("sort", "category"))))
         self.sort.currentIndexChanged.connect(self._on_sort)
         self.published = QtWidgets.QCheckBox("Published only")
@@ -699,14 +718,31 @@ class AssetBrowser(QtWidgets.QWidget):
             shortcut = QtGui.QShortcut(QtGui.QKeySequence(keys), self)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(slot)
+        self.search.setMinimumWidth(200)
         bar.addWidget(self.search, 1)
-        bar.addWidget(self.status)
-        bar.addWidget(self.sort)
-        bar.addWidget(self.published)
-        bar.addSpacing(4)
-        bar.addWidget(self.zoom)
         bar.addWidget(self.rescan)
         col.addLayout(bar)
+
+        filters = QtWidgets.QHBoxLayout()
+        filters.setSpacing(6)
+        for combo in (self.status, self.sort):
+            # Wide enough for the longest entry in the font the theme gives it
+            longest = max(len(combo.itemText(i)) for i in range(combo.count()))
+            combo.setMinimumContentsLength(longest + 2)
+            combo.setSizeAdjustPolicy(
+                QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Fixed)
+        filters.addWidget(self.status)
+        filters.addWidget(self.sort)
+        filters.addSpacing(6)
+        filters.addWidget(self.published)
+        filters.addStretch(1)
+        filters.addSpacing(12)
+        size_label = section("SIZE")
+        size_label.setStyleSheet("padding-top: 0px;")
+        filters.addWidget(size_label)
+        filters.addWidget(self.zoom)
+        col.addLayout(filters)
 
         tags = QtWidgets.QHBoxLayout()
         tags.setSpacing(8)

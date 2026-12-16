@@ -209,6 +209,9 @@ class Launcher(QWidget):
         self.view_tabs.setObjectName("tree_tabs")
         self.view_tabs.setExpanding(False)
         self.view_tabs.setDrawBase(False)
+        self.view_tabs.setUsesScrollButtons(False)     # both tabs always readable
+        self.view_tabs.setElideMode(QtCore.Qt.TextElideMode.ElideNone)
+        self.view_tabs.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         for label, tip in (("PROJECTS", "Shots, assets and sets with their tasks"),
                            ("LIBRARY", "Published assets: browse, tag, open in usdview")):
             self.view_tabs.setTabToolTip(self.view_tabs.addTab(label), tip)
@@ -255,10 +258,13 @@ class Launcher(QWidget):
             self.page_title.hide()
         if self.page_subtitle is not None:
             row.addSpacing(8)
-            row.addWidget(self.page_subtitle)
+            # Gives way first when the bar is narrow (tabs and pickers stay whole)
+            self.page_subtitle.setMinimumWidth(0)
+            self.page_subtitle.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            row.addWidget(self.page_subtitle, 1)
         row.addStretch(1)
 
-        self.search_bar.setMinimumWidth(260)
+        self.search_bar.setMinimumWidth(180)
         self.search_bar.setMaximumWidth(360)
         row.addWidget(self.search_bar)
         row.addSpacing(8)
