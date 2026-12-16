@@ -141,6 +141,12 @@ each part does.
 - Tags, description and status of an asset live on its entry in
   `.settings.json`; the job's tag vocabulary in `library/tags`. Tags are
   lowercased with spaces turned into `_`.
+- **Publish fields**: a Component Output in an asset task gets Library
+  Category (the asset's type, read only), Tags (menu of the job's tags),
+  Description and Status under Publish Comment, filled from the asset's
+  current values. A publish saves them to `.settings.json` and the publish
+  record, and updates the asset's item in its category's `.db`. The record's
+  snapshot is Component Output's rendered thumbnail when there is one.
 - Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
   `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,
   `info <job> prop/chair --status approved`, `category <job> furniture`,

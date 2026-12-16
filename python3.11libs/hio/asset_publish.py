@@ -106,6 +106,11 @@ def on_created(node) -> bool:
         node.setComment(f"Publishes to asset/{ctx['unit']} ({ctx['task']})")
         from hio import publish_record
         publish_record._add_comment_parm(node)
+        try:
+            from hio import asset_library
+            asset_library.add_parms(node, ctx)
+        except Exception:
+            logging.exception("Could not add asset library fields to %s", node.path())
     except Exception:
         logging.exception("Could not set up %s for publishing", node.path())
         return False
@@ -164,6 +169,11 @@ def post_export(node) -> str | None:
     path = publish_department(ctx["unit"], ctx["task"], ctx["name"], exported,
                               export_root=ctx["export_dir"], hip=hip)
     _write_record(path, node, exported)
+    try:
+        from hio import asset_library
+        asset_library.on_published(node, ctx)
+    except Exception:
+        logging.exception("Could not update the asset library")
     return path
 
 
@@ -174,8 +184,15 @@ def _write_record(hpr_path: str, node, exported) -> None:
         import shotbuilder
         from hio import publish_record
         version_file = shotbuilder.HprUri(hpr_path).resolvedPath()
-        publish_record.write_for(version_file, node,
-                                 extra={"component_file": str(exported)})
+        extra = {"component_file": str(exported)}
+        snapshot = None
+        try:
+            from hio import asset_library
+            extra.update(asset_library.record_extra(node))
+            snapshot = asset_library.component_thumbnail(node)
+        except Exception:
+            logging.exception("No asset library fields for the record of %s", hpr_path)
+        publish_record.write_for(version_file, node, extra=extra, snapshot_from=snapshot)
     except Exception:
         logging.exception("Could not write the publish record of %s", hpr_path)
 

@@ -244,6 +244,15 @@ def scan(job_path, category: str | None = None) -> list[Asset]:
     return found
 
 
+def asset(job_path, category: str, name: str) -> Asset:
+    """One asset by category and name. Raises KeyError if the job has none."""
+    type_node = _asset_types(_settings(job_path)).get(category)
+    node = _asset_nodes(type_node).get(name) if type_node else None
+    if node is None:
+        raise KeyError(f"No asset '{category}/{name}' in this job.")
+    return _asset(job_path, category, name, node)
+
+
 def search(assets: list[Asset], text: str = "", tags=(), category: str | None = None,
            status: str | None = None, published_only: bool = False) -> list[Asset]:
     """

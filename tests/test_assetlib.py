@@ -170,3 +170,36 @@ def test_cli(job, capsys):
     out = capsys.readouterr().out
     assert "vehicle/truck" in out and "2 asset(s)" in out
     assert main(["tag", str(job), "prop/sofa", "--add", "x"]) == 1
+
+
+# ---------------------------------------------------------------- publish fields (hio)
+from hio import asset_library  # noqa: E402
+
+
+def test_parse_tags():
+    assert asset_library.parse_tags("Hero, ground  red,,") == ["ground", "hero", "red"]
+    assert asset_library.parse_tags("") == []
+
+
+def test_record_publish_saves_fields_and_catalog(job):
+    asset = asset_library.record_publish(job, "prop", "chair", "wood oak", "Oak chair", "review")
+    assert (asset.tags, asset.description, asset.status) == (["oak", "wood"], "Oak chair", "review")
+    item = Catalog(library.catalog_path(job, "prop")).item(item_uuid("prop/chair"))
+    assert item.tags == ["oak", "wood"] and item.metadata["status"] == "review"
+    # an unknown status falls back to wip rather than failing the publish
+    assert asset_library.record_publish(job, "prop", "chair", "", "", "done").status == "wip"
+
+
+def test_tag_menu_lists_the_job_vocabulary(job, monkeypatch):
+    monkeypatch.delenv("PROJECT_PATH", raising=False)
+    assert asset_library.tag_menu() == []
+    monkeypatch.setenv("PROJECT_PATH", str(job))
+    menu = asset_library.tag_menu()
+    assert menu[0::2] == menu[1::2]                   # token, label pairs
+    assert {"hero", "wood", "air"} <= set(menu[0::2])
+
+
+def test_asset_lookup(job):
+    assert library.asset(job, "vehicle", "truck").unit == "veh_truck"
+    with pytest.raises(KeyError):
+        library.asset(job, "vehicle", "boat")
