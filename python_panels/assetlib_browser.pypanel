@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pythonPanelDocument>
+  <!-- Asset library browser of the project launcher (hio/library_panel.py) -->
+  <interface name="assetlib_browser" label="Asset Library" icon="DATATYPES_asset" showNetworkNavigationBar="false" help_url="">
+    <script><![CDATA[
+def onCreateInterface():
+    from hio import library_panel
+    return library_panel.create_widget()
+]]></script>
+    <includeInPaneTabMenu menu_position="200" create_separator="false"/>
+    <includeInToolbarMenu menu_position="200" create_separator="false"/>
+    <help><![CDATA[Browse, search and tag the job's published assets, and add them to a Layout LOP or the stage.]]></help>
+  </interface>
+</pythonPanelDocument>

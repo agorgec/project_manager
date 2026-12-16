@@ -40,6 +40,16 @@ if os.environ.get("PROJECT_PATH") and os.environ.get("HOUDINI_SHOTBUILDER_PROJEC
     except Exception:  # never block Houdini startup
         logging.exception("Could not register thumbnail refresh")
 
+    try:
+        # Layout LOP and Asset Catalog show every category .db of the job
+        # (hio/library_panel.py); ASSETLIB_LAYOUT_SOURCE=0 keeps Houdini's own
+        import hou
+        if hou.isUIAvailable():
+            from hio import library_panel
+            library_panel.startup()
+    except Exception:  # never block Houdini startup
+        logging.exception("Could not set the asset library as layout source")
+
     def _lop_viewer():
         """First Scene Viewer that shows a LOP network (None if none does)."""
         import hou

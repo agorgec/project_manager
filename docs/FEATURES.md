@@ -147,6 +147,17 @@ each part does.
   current values. A publish saves them to `.settings.json` and the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
+- **Asset Library panel** (Houdini: New Pane Tab > Asset Library): category
+  list, thumbnail grid, search, tag chips, status and published filters,
+  details with each department's latest version. Actions: **Add to Layout**
+  (double click; adds to the current Layout LOP's assets), **Reference into
+  stage** (Asset Reference LOP on `hpr:asset/<unit>/asset.usda`), **Copy
+  path**, **Update catalogs**. Assets drag out as their `hpr:` paths.
+- **One layout source for the job**: `husdplugins/datasources/assetlib_job.py`
+  serves every category `.db` as one Asset Catalog data source
+  (`assetlib:<job>`). Sessions started from the launcher make it the shared
+  layout source, so the Layout LOP and Asset Catalog list every category;
+  `ASSETLIB_LAYOUT_SOURCE=0` keeps Houdini's default catalog.
 - Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
   `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,
   `info <job> prop/chair --status approved`, `category <job> furniture`,
@@ -165,4 +176,5 @@ each part does.
 
 `tests/` (pytest): settings and folder safety (`test_projcontrol.py`), Shot
 Builder config and units (`test_usdproject.py`), HIO frame range
-(`test_hio_range.py`), asset library (`test_assetlib.py`).
+(`test_hio_range.py`), asset library (`test_assetlib.py`, `test_library_ui.py`; the widget
+tests need PySide6 and run offscreen).
