@@ -53,12 +53,16 @@ class HIOManager:
         self.branch: str = os.environ.get("BRANCH", "main")
         # Sequence tasks (TASK_LEVEL=sequence) name their hips after $SEQ;
         # $SHOT is then only the shot Shot Builder opens on
+        # $HIO_SHOT / $HIO_SEQ: the launched task's shot and sequence. $SHOT
+        # and $SEQ follow the shot picked in Shot Builder (hio.shot_follow),
+        # but hips keep the task's name.
         self.task_level: str = os.getenv("TASK_LEVEL", "shot")
-        self.seq: str | None = os.getenv("SEQ")
+        seq = os.environ["HIO_SEQ"] if "HIO_SEQ" in os.environ else os.getenv("SEQ")
+        self.seq: str | None = seq or None
         if self.task_level == "sequence" and self.seq:
-            self.shot: str | None = self.seq
+            self.shot: str | None = os.getenv("HIO_SHOT") or self.seq
         else:
-            self.shot = os.getenv("SHOT")
+            self.shot = os.getenv("HIO_SHOT") or os.getenv("SHOT")
         self.shot_path: Path = Path(os.getenv("SHOT_PATH", "."))
         self.branch_path: Path = self.shot_path / "houdini" / self.branch
 
@@ -148,8 +152,16 @@ class HIOManager:
             new_version = f"v{self.get_next_version(versions)}"
             save_path = hip_path / f"{filename}_{new_version}{self.HIP_EXTENSION}"
 
-            self._set_globals()
-            hou.hipFile.save(str(save_path))
+            if self.is_home():
+                self._set_globals()
+            else:
+                self.apply_task_env()        # the hip now belongs to this task
+            from hio import thumbnail
+            thumbnail._state["busy"] = True      # taken below, after the lock
+            try:
+                hou.hipFile.save(str(save_path))
+            finally:
+                thumbnail._state["busy"] = False
             logging.debug("Hip file saved → %s", save_path)
 
             now = datetime.now()
@@ -166,6 +178,14 @@ class HIOManager:
             self.settings = settings
 
         logging.debug("New version %s saved and settings updated", new_version)
+
+        # Viewport snapshot next to the hip, shown by the launcher (after the
+        # settings lock: a flipbook can take a moment)
+        try:
+            from hio import thumbnail
+            thumbnail.save_for(save_path)
+        except Exception:
+            logging.exception("Thumbnail failed for %s", save_path)
 
     def load_version(self, version_key: str, mode: bool = True) -> None:
         """Load a specific version of the hip file by version key (e.g., 'v2')."""
@@ -200,6 +220,8 @@ class HIOManager:
         try:
             hou.hipFile.load(hip_path, suppress_save_prompt=True)
             logging.debug("Loaded version %s from %s", version_key, hip_path)
+            if not self.is_home():
+                self.apply_task_env()        # the loaded hip belongs to this task
         finally:
             # Always detach, or every later load would switch to Manual mode
             if scene_event_callback in hou.hipFile.eventCallbacks():
@@ -314,6 +336,130 @@ class HIOManager:
         next_dict = settings.setdefault(key, {})
         self._update_settings(next_dict, target_items[1:], leaf_value)
 
+    # ------------------------------------------------------------------
+    # Home task and moving a hip between tasks
+    # ------------------------------------------------------------------
+    # Groups a hip may move within: asset hips stay in asset tasks, set hips
+    # in set tasks; shot and sequence hips move freely between shots and
+    # sequences (with a warning).
+    GROUPS = {"asset": "asset", "set": "set", "shot": "shot", "sequence": "shot"}
+    # Variables a task sets; the ones a new task does not set are cleared
+    TASK_VARS = ("TASK_LEVEL", "SHOT", "SEQ", "FSTART", "FEND", "FPS", "ASSET_TYPE",
+                 "ASSET_NAME", "ASSET_UNIT", "ASSET_EXPORT_DIR", "SET_UNIT")
+
+    @staticmethod
+    def home_path() -> Path | None:
+        """Task folder the open hip belongs to: $SHOT_PATH (set by the
+        launcher, then by every save/load into another task)."""
+        value = os.environ.get("SHOT_PATH")
+        return Path(value) if value else None
+
+    def is_home(self) -> bool:
+        """True if HIO's current target is the open hip's own task."""
+        home = self.home_path()
+        return home is None or Path(self.shot_path) == home
+
+    def describe(self, shot_path: Path | None = None) -> str:
+        """Readable task, e.g. "EP01/SQ01/sh01 anim" or "vehicle/chair model"."""
+        path = Path(shot_path or self.shot_path)
+        try:
+            parts = path.relative_to(self.PROJECT_PATH).parts
+        except ValueError:
+            return str(path)
+        return f"{'/'.join(parts[1:-1])} {parts[-1]}" if len(parts) > 2 else "/".join(parts)
+
+    def _level_of(self, shot_path: Path) -> str | None:
+        """Task level (shot/sequence/asset/set) of a task folder."""
+        from utils.usdproject import task_env
+        try:
+            parts = Path(shot_path).relative_to(self.PROJECT_PATH).parts
+        except ValueError:
+            return None
+        if len(parts) < 2:
+            return None
+        return task_env(self.settings, list(parts[:-1]), parts[-1]).get("TASK_LEVEL")
+
+    def save_check(self) -> tuple[str, str]:
+        """
+        Can the open hip be saved into HIO's current target?
+
+        Returns:
+            ("ok", "") for its own task, ("warn", message) for another task
+            of the same group, ("block", message) across groups (an asset
+            hip into a shot, a shot hip into a set, ...).
+        """
+        home = self.home_path()
+        if home is None or self.is_home():
+            return "ok", ""
+        home_level = os.environ.get("TASK_LEVEL") or self._level_of(home)
+        target_level = self.task_level or self._level_of(self.shot_path)
+        here, there = self.describe(home), self.describe(self.shot_path)
+        home_group = self.GROUPS.get(home_level or "")
+        target_group = self.GROUPS.get(target_level or "")
+        if home_group and target_group and home_group != target_group:
+            kinds = {"asset": "asset tasks", "set": "set tasks", "shot": "shots and sequences"}
+            return "block", (f"This hip belongs to {here} ({home_level}).\n"
+                             f"It can only be saved into {kinds[home_group]}, "
+                             f"not into {there} ({target_level}).")
+        return "warn", (f"Save into {there} instead of {here}?\n\n"
+                        f"The hip and the session's variables will move to {there}.")
+
+    @staticmethod
+    def _unsetenv(name: str) -> None:
+        os.environ.pop(name, None)
+        try:
+            hou.unsetenv(name)
+            hou.hscript(f"set -u {name}")
+        except Exception:
+            logging.debug("Could not unset %s", name, exc_info=True)
+
+    def apply_task_env(self) -> dict[str, str]:
+        """
+        Make HIO's current target the session's task, as a launch would: the
+        task variables (TASK_LEVEL, SHOT, SEQ, FSTART/FEND/FPS, ASSET_*,
+        SET_UNIT; others cleared), SHOT_PATH, BRANCH, HIO_SHOT/HIO_SEQ,
+        Shot Builder's shot and the playbar range.
+        """
+        from utils.usdproject import task_env
+        parts = Path(self.shot_path).relative_to(self.PROJECT_PATH).parts
+        key_path, task = list(parts[:-1]), parts[-1]
+        env = task_env(self.settings, key_path, task)
+        if env.get("TASK_LEVEL") == "asset" and env.get("ASSET_TYPE"):
+            env["ASSET_EXPORT_DIR"] = str(self.PROJECT_PATH / "publish" / "assets" / env["ASSET_TYPE"]
+                                          / env["ASSET_NAME"] / task / "component")
+        for name in self.TASK_VARS:
+            if name in env:
+                self._putenv(name, env[name])
+            else:
+                self._unsetenv(name)
+        self._putenv("SHOT_PATH", self.shot_path)
+        self._putenv("BRANCH", self.branch)
+        self.task_level = env.get("TASK_LEVEL", self.task_level)
+        self.seq = env.get("SEQ") or None
+        self.shot = self.seq if self.task_level == "sequence" and self.seq else env.get("SHOT")
+        self._putenv("HIO_SHOT", self.shot or "")
+        self._putenv("HIO_SEQ", self.seq or "")
+
+        # Shot Builder on the new task's unit (without hio.shot_follow
+        # overriding a sequence's full range with its first shot's)
+        unit = {"asset": f"asset/{env.get('ASSET_UNIT')}", "set": f"set/{env.get('SET_UNIT')}"}.get(
+            self.task_level,
+            f"shot/{env['SHOT']}" if env.get("SHOT")
+            else f"seq/{env['SEQ']}" if env.get("SEQ") else None)   # a sequence without shots
+        if unit:
+            try:
+                from hio import shot_follow
+                shot_follow._state["last"] = unit
+                hou.setContextOption("shot", unit)
+            except Exception:
+                logging.exception("Could not set Shot Builder to %s", unit)
+        try:
+            self.apply_shot_range()
+        except Exception:
+            logging.exception("Could not apply the frame range of %s", self.describe())
+        logging.info("Session moved to %s", self.describe())
+        return env
+
     @staticmethod
     def _putenv(name: str, value) -> None:
         """Set a variable in the OS and Houdini environment."""
@@ -325,14 +471,42 @@ class HIOManager:
         """Propagate shot/sequence + branch into OS and Houdini environment.
 
         $SHOT is only changed for shot/asset tasks: for a sequence task it
-        stays the shot Shot Builder is on (set by the launcher)."""
+        stays the shot Shot Builder is on (set by the launcher).
+
+        $SHOT and $SEQ are only set when the task itself changed ($HIO_SHOT /
+        $HIO_SEQ differ): otherwise they keep the shot picked in Shot Builder
+        (hio.shot_follow), e.g. when saving."""
+        task_changed = (os.environ.get("HIO_SHOT") != (self.shot or "")
+                        or os.environ.get("HIO_SEQ", "") != (self.seq or ""))
         self._putenv("SHOT_PATH", self.shot_path)
         self._putenv("BRANCH", self.branch)
         self._putenv("TASK_LEVEL", self.task_level)
-        if self.seq:
+        if self.shot:
+            self._putenv("HIO_SHOT", self.shot)
+        self._putenv("HIO_SEQ", self.seq or "")
+        if self.seq and task_changed:
             self._putenv("SEQ", self.seq)
-        if self.task_level != "sequence" and self.shot:
+        if self.task_level != "sequence" and self.shot and task_changed:
             self._putenv("SHOT", self.shot)
+        if self.task_level == "asset":
+            # Keep Component Builder publishing (hio.asset_publish) on this asset
+            try:
+                asset_type, name = self.shot_path.relative_to(self.PROJECT_PATH).parts[1:3]
+            except (ValueError, TypeError):
+                asset_type = name = None
+            if asset_type and name:
+                from utils.usdproject import asset_unit_name
+                self._putenv("ASSET_TYPE", asset_type)
+                self._putenv("ASSET_NAME", name)
+                self._putenv("ASSET_UNIT", asset_unit_name(asset_type, name))
+                self._putenv(
+                    "ASSET_EXPORT_DIR",
+                    self.PROJECT_PATH / "publish" / "assets" / asset_type / name
+                    / self.shot_path.name / "component",
+                )
+        if self.task_level == "set" and self.shot:
+            # set_<name> -> the set unit Shot Builder opens on
+            self._putenv("SET_UNIT", self.shot[len("set_"):] if self.shot.startswith("set_") else self.shot)
 
         logging.debug(
             "Environment set: SHOT_PATH=%s BRANCH=%s TASK_LEVEL=%s SEQ=%s",
