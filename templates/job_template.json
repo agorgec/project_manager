@@ -1,5 +1,5 @@
 {
-    "_project_files": {},
+    "_pipeline": {},
     "assets": {
         "character": {},
         "environment": {},
@@ -7,19 +7,18 @@
         "vehicle": {}
     },
     "cache": {},
-    "deliverables": {
-        "final": {},
-        "review": {}
+    "editorial": {},
+    "io": {
+        "in": {},
+        "out": {}
     },
     "plates": {},
-    "publish": {},
-    "ref": {},
-    "renders": {
-        "3d": {},
-        "comp": {}
+    "publish": {
+        "assets": {},
+        "usd": {}
     },
-    "scripts": {},
+    "ref": {},
+    "render": {},
     "sets": {},
-    "src": {},
-    "temp": {}
+    "tmp": {}
 }

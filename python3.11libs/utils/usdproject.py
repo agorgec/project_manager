@@ -337,6 +337,27 @@ def task_env(settings: dict, key_path, task: str) -> dict[str, str]:
     return env
 
 
+CACHE_FOLDER = "cache"
+
+
+def cache_dir(job_path, settings: dict, key_path, task: str) -> Path | None:
+    """
+    Shared cache folder of a task, named like the render folder:
+    <job>/cache/<unit type>/<unit>/<task>, e.g.
+    <job>/cache/shot/sq010_sh0010/fx. Not created here: the tool that writes
+    the first cache does that. None for items that have no Shot Builder unit
+    (episodes).
+    """
+    node = settings
+    for key in key_path:
+        node = node.get(key, {}) if isinstance(node, dict) else {}
+    role = node.get("user_role") if isinstance(node, dict) else None
+    unit = unit_for_key_path(key_path, role)
+    if unit is None or not task:
+        return None
+    return Path(job_path) / CACHE_FOLDER / unit[0] / unit[1] / task
+
+
 # --------------------------------------------------------------------------- #
 # project.json
 # --------------------------------------------------------------------------- #

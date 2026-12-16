@@ -92,6 +92,27 @@ def test_existing_shot_not_overwritten(tmp_path):
     assert "anim" in pc.sm.load()["sequences"]["sq010"]["sh010"]
 
 
+# ---------------------------------------------------------------- layout
+def test_job_layout_has_no_per_unit_mirrors(tmp_path):
+    pc = make_job(tmp_path)
+    pc.create_sequence(Sequence("sq010"))
+    pc.create_shot(Shot("sh010", (1001, 1100)), Sequence("sq010"))
+    pc.create_asset(Asset("prop", "chair", (1001, 1001)))
+    job = tmp_path / "show"
+    top = {p.name for p in job.iterdir() if p.is_dir()}
+    assert {"_pipeline", "assets", "cache", "editorial", "io", "plates", "publish",
+            "ref", "render", "sequences", "sets", "tmp"} <= top
+    assert not {"renders", "deliverables", "src", "temp", "_project_files", "scripts"} & top
+    assert (job / "io/in").is_dir() and (job / "io/out").is_dir()
+    assert (job / "sequences/sq010/sh010/lighting").is_dir()
+    assert (job / "sequences/sq010/lighting").is_dir()
+    assert (job / "assets/prop/chair/model").is_dir()
+    # Caches, renders and publishes are made per unit by the tools that write them
+    assert list((job / "cache").iterdir()) == []
+    assert not (job / "publish/sq010").exists()
+    assert not (job / "publish/assets/prop").exists()
+
+
 # ---------------------------------------------------------------- omit
 def test_omit_targets_exact_path(tmp_path):
     pc = make_job(tmp_path)
@@ -102,8 +123,8 @@ def test_omit_targets_exact_path(tmp_path):
     seqs = pc.sm.load()["sequences"]
     assert "sh010" in seqs["sq010"]
     assert "sh010" not in seqs["sq020"]
-    assert (tmp_path / "show/cache/sq010/sh010").is_dir()
-    assert not (tmp_path / "show/cache/sq020/sh010").exists()
+    assert (tmp_path / "show/sequences/sq010/sh010").is_dir()
+    assert not (tmp_path / "show/sequences/sq020/sh010").exists()
 
 
 def test_omit_archives_instead_of_deleting(tmp_path):

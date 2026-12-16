@@ -15,7 +15,7 @@ import subprocess
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QMessageBox
 
-from utils.usdproject import task_env
+from utils.usdproject import cache_dir, task_env
 
 LAUNCHER_ROOT = Path(__file__).resolve().parents[2]   # proj_launcher/
 
@@ -237,6 +237,10 @@ class Services:
                 f"{project_path}/publish/assets/{level_env['ASSET_TYPE']}/"
                 f"{level_env['ASSET_NAME']}/{task}/component"
             )
+        cache = cache_dir(project_path, settings, key_path, task)
+        if cache is not None:
+            # Shared caches (e.g. File Cache's Base Directory): made on first write
+            project_env["JOB_CACHE"] = str(cache)
         if branch:
             project_env["BRANCH"] = branch
         if hip_file:

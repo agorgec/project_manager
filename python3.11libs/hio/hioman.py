@@ -345,7 +345,7 @@ class HIOManager:
     GROUPS = {"asset": "asset", "set": "set", "shot": "shot", "sequence": "shot"}
     # Variables a task sets; the ones a new task does not set are cleared
     TASK_VARS = ("TASK_LEVEL", "SHOT", "SEQ", "FSTART", "FEND", "FPS", "ASSET_TYPE",
-                 "ASSET_NAME", "ASSET_UNIT", "ASSET_EXPORT_DIR", "SET_UNIT")
+                 "ASSET_NAME", "ASSET_UNIT", "ASSET_EXPORT_DIR", "SET_UNIT", "JOB_CACHE")
 
     @staticmethod
     def home_path() -> Path | None:
@@ -427,6 +427,10 @@ class HIOManager:
         if env.get("TASK_LEVEL") == "asset" and env.get("ASSET_TYPE"):
             env["ASSET_EXPORT_DIR"] = str(self.PROJECT_PATH / "publish" / "assets" / env["ASSET_TYPE"]
                                           / env["ASSET_NAME"] / task / "component")
+        from utils.usdproject import cache_dir
+        cache = cache_dir(self.PROJECT_PATH, self.settings, key_path, task)
+        if cache is not None:
+            env["JOB_CACHE"] = str(cache)
         for name in self.TASK_VARS:
             if name in env:
                 self._putenv(name, env[name])
