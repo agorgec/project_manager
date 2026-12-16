@@ -4,8 +4,7 @@
         "character": {},
         "environment": {},
         "prop": {},
-        "rnd": {},
-        "texture": {}
+        "vehicle": {}
     },
     "cache": {},
     "deliverables": {
@@ -20,6 +19,7 @@
         "comp": {}
     },
     "scripts": {},
+    "sets": {},
     "src": {},
     "temp": {}
 }
