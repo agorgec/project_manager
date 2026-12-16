@@ -479,6 +479,12 @@ class DialogRunner:
             # Create Asset domain object
             asset = Asset(asset_type, text, frange)
             self.launcher.proj_control.create_asset(asset)
+            try:
+                # Every asset type is a library category with its own catalog .db
+                from assetlib import library
+                library.add_category(self.launcher.proj_control.job_path, asset_type)
+            except Exception:
+                logging.exception("Could not create the library catalog for %s", asset_type)
 
             logging.debug("Asset created and launcher state updated")
             self.launcher.tree_setter.reload()
@@ -501,6 +507,14 @@ class DialogRunner:
             self.launcher.asset_type_combo.itemText(i)
             for i in range(self.launcher.asset_type_combo.count())
         ]
+        try:
+            # Plus the job's own types (categories added in the LIBRARY view)
+            from assetlib import library
+            known = {t.lower() for t in types}
+            types += [c for c in library.categories(None, self.launcher.proj_control.settings)
+                      if c.lower() not in known]
+        except Exception:
+            logging.debug("Could not read the job's asset types", exc_info=True)
         if types:
             combo.clear()
             combo.addItems(types)

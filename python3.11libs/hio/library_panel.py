@@ -1,0 +1,201 @@
+"""
+library_panel.py  (runs inside Houdini)
+
+The asset library browser (assetlib/browser.py) as a Houdini Python panel
+(python_panels/assetlib_browser.pypanel), with Houdini actions:
+
+  Add to Paint Instances adds the selected assets as prototypes of the
+                         selected Paint Instances LOP (Houdini 22's
+                         replacement for the Layout LOP), or of a new one
+                         wired after the selected LOP
+  Reference into stage   an Asset Reference LOP per asset, pointing at
+                         hpr:asset/<unit>/asset.usda (always the latest)
+  Copy path              the hpr: path, for any file parm
+  Update catalogs        rebuilds the category .db files from the publish
+                         folder (assetlib.library.sync)
+
+Dragging assets out of the grid carries their hpr: paths as text.
+
+Each category .db also opens in Houdini's stock Asset Catalog pane
+(publish/assets/<category>/<category>.db).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import contextmanager
+from pathlib import Path
+
+import hou
+from PySide6 import QtWidgets
+
+from assetlib import library
+from assetlib.browser import AssetBrowser, stylesheet
+from assetlib.catalog import Catalog, item_uuid
+
+
+
+def job_path() -> str | None:
+    return os.environ.get("PROJECT_PATH") or None
+
+
+@contextmanager
+def _file_lookup(source):
+    """
+    Houdini's asset classes look an item's file path up in the shared layout
+    source (layout.assetlayoutinterface.getFileNamePath), not in the source
+    they were given. For the duration of the call, look it up in `source`.
+    Setting the shared source instead does not stick for .db or Python
+    sources in Houdini 22.0.466 (it reads back as an empty source).
+    """
+    import layout.assetlayoutinterface as ali_module
+    original = ali_module.getFileNamePath
+
+    def lookup(ident, datasource=None):
+        return original(ident, datasource if datasource is not None else source)
+
+    ali_module.getFileNamePath = lookup
+    try:
+        yield
+    finally:
+        ali_module.getFileNamePath = original
+
+
+# --------------------------------------------------------------------------- #
+# Actions
+# --------------------------------------------------------------------------- #
+
+def _ensure_in_catalog(job, assets) -> None:
+    """Write assets missing from their category's .db (e.g. never synced)."""
+    for category in {a.category for a in assets}:
+        ids = {i.uuid for i in Catalog(library.catalog_path(job, category)).items()}
+        missing = [a for a in assets if a.category == category and item_uuid(a.key) not in ids]
+        if missing:
+            library.write_assets(job, category, missing)
+
+
+def _paint_instances_node(network, editor):
+    """The selected Paint Instances LOP, else a new one after the selected LOP."""
+    selected = hou.selectedNodes()
+    for node in selected:
+        if node.type().name().split("::")[0] == "paintinstances":
+            return node
+    previous = next((n for n in reversed(selected) if n.parent() == network), None)
+    node = network.createNode("paintinstances")
+    if previous is not None:
+        node.setInput(0, previous)
+    node.moveToGoodPosition()
+    node.setSelected(True, clear_all_selected=True)
+    node.setDisplayFlag(True)
+    if editor is not None:
+        editor.homeToSelection()
+    return node
+
+
+def add_to_paint_instances(job, assets):
+    """Add assets as prototypes of a Paint Instances LOP. Returns the node."""
+    import layout.assetlayoutinterface as ALI
+    published = [a for a in assets if a.published]
+    if not published:
+        raise RuntimeError("Only published assets can be added.")
+    _ensure_in_catalog(job, published)
+
+    network, editor = _target_network()
+    with hou.undos.group("Add assets to Paint Instances"):
+        node = _paint_instances_node(network, editor)
+        ali = ALI.instance()
+        ali.setCurrentNode(node)
+        for a in published:
+            source = hou.AssetGalleryDataSource(str(library.catalog_path(job, a.category)))
+            with _file_lookup(source):
+                ali.createAsset(item_uuid(a.key), source)
+    # Same as dropping on the prototype list: tell an active paint state
+    try:
+        import toolutils
+        viewer = toolutils.sceneViewer()
+        if viewer and viewer.currentState() == "sidefx_lop_paintinstances" \
+                and viewer.currentNode() == node:
+            viewer.runStateCommand("prototypes_added")
+    except Exception:
+        logging.debug("No paint state to notify", exc_info=True)
+    return node
+
+
+def _target_network():
+    """The LOP network shown in the network editor, else /stage."""
+    for tab in hou.ui.paneTabs():
+        if isinstance(tab, hou.NetworkEditor) and tab.isCurrentTab():
+            pwd = tab.pwd()
+            if pwd.childTypeCategory() == hou.lopNodeTypeCategory():
+                return pwd, tab
+    return hou.node("/stage"), None
+
+
+def reference_into_stage(assets) -> list:
+    """One Asset Reference LOP per asset, chained below the selected LOP."""
+    network, editor = _target_network()
+    selected = [n for n in hou.selectedNodes() if n.parent() == network]
+    previous = selected[-1] if selected else None
+    created = []
+    with hou.undos.group("Reference assets from the library"):
+        for a in assets:
+            node = network.createNode("assetreference", f"{a.name}_ref")
+            node.parm("filepath").set(a.file_path)
+            node.parm("primpath").set(f"/{a.name}")
+            if previous is not None:
+                node.setInput(0, previous)
+                node.moveToGoodPosition()
+            previous = node
+            created.append(node)
+    if created:
+        created[-1].setSelected(True, clear_all_selected=True)
+        created[-1].setDisplayFlag(True)
+        if editor is not None:
+            editor.homeToSelection()
+    return created
+
+
+def copy_path(assets) -> None:
+    QtWidgets.QApplication.clipboard().setText("\n".join(a.file_path for a in assets))
+
+
+# --------------------------------------------------------------------------- #
+# Panel
+# --------------------------------------------------------------------------- #
+
+class LibraryPanel(QtWidgets.QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet(stylesheet())
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        job = job_path()
+        self.browser = AssetBrowser(job)
+        layout.addWidget(self.browser)
+
+        b = self.browser
+        b.add_action("Add to Paint Instances",
+                     lambda assets: add_to_paint_instances(b.job, assets), primary=True,
+                     tooltip="Prototypes of the selected Paint Instances LOP "
+                             "(or a new one after the selected LOP)")
+        b.add_action("Reference into stage", reference_into_stage,
+                     tooltip="Asset Reference LOP per asset, always the latest version")
+        b.add_action("Copy path", copy_path, tooltip="hpr: path of the asset")
+        if not job:
+            pick = QtWidgets.QPushButton("Open job…")
+            pick.setProperty("variant", "ghost")
+            pick.clicked.connect(self._pick_job)
+            layout.addWidget(pick)
+            self._pick = pick
+
+    def _pick_job(self):
+        folder = QtWidgets.QFileDialog.getExistingDirectory(self, "Job folder")
+        if folder:
+            self.browser.set_job(folder)
+            self._pick.hide()
+
+
+def create_widget():
+    """onCreateInterface of python_panels/assetlib_browser.pypanel."""
+    return LibraryPanel()

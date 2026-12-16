@@ -125,6 +125,57 @@ each part does.
   that is showing; blank images are discarded. Shown in the launcher and in
   HIO's tooltips.
 
+## Asset library (`assetlib`)
+
+- **One Asset Catalog `.db` per category** (launcher asset type):
+  `publish/assets/<category>/<category>.db`, in the schema Houdini 22 writes,
+  so the stock Asset Catalog and Paint Instances open it. Plain Python writes it;
+  no Houdini needed.
+- Each item points at the asset unit's `hpr:asset/<unit>/asset.usda` (always
+  the latest of every department), with the newest publish snapshot as its
+  thumbnail, its tags, and metadata (unit, status, description, versions,
+  published by/at).
+- The publish folder is the truth: `sync` rebuilds the catalogs from it, adds
+  and updates items, and removes items of assets that are gone. Items added
+  by hand in Houdini are left alone.
+- Tags, description and status of an asset live on its entry in
+  `.settings.json`; the job's tag vocabulary in `library/tags`. Tags are
+  lowercased with spaces turned into `_`.
+- **Publish fields**: a Component Output in an asset task gets Library
+  Category (the asset's type, read only), Tags (menu of the job's tags),
+  Description and Status under Publish Comment, filled from the asset's
+  current values. A publish saves them to `.settings.json` and the publish
+  record, and updates the asset's item in its category's `.db`. The record's
+  snapshot is Component Output's rendered thumbnail when there is one.
+- **Browser** (`assetlib/browser.py`), one widget for Houdini (PySide6) and
+  the launcher (PyQt6; `assetlib/qt.py` picks the binding): categories with
+  counts, asset cards (snapshot, status, latest version, departments, age),
+  search, tag chips with counts (click to filter, AND), status filter, sort
+  (category, name, newest publish, status), thumbnail size slider (F5
+  rescans, Ctrl+F searches), details with tags, each department's latest
+  version, the `hpr:` path, and **Edit details** (tags, description, status).
+  **Sync catalogs** rebuilds the `.db` files. Assets drag out as their `hpr:` paths.
+- **Asset Library panel** (Houdini: New Pane Tab > Asset Library). Actions:
+  **Add to Paint Instances** (double click; prototypes of the selected Paint
+  Instances LOP, or a new one after the selected LOP; Houdini 22 has no
+  Layout LOP), **Reference into stage** (Asset Reference LOP on
+  `hpr:asset/<unit>/asset.usda`), **Copy path**.
+- **Launcher LIBRARY view** (top bar: PROJECTS | LIBRARY): the same browser
+  for the open project. Actions: **Open in usdview** (double click; the unit
+  layer), **Go to asset** (its tasks in the ASSETS tab), **Open folder**,
+  **Copy path**. **+** next to CATEGORIES adds a category (asset type and its
+  `.db`); right-click a tag chip to rename or delete it on every asset.
+  New assets of a new type get their category `.db` when created. The view
+  refreshes with the launcher's live updates.
+- `husdplugins/datasources/assetlib_job.py` serves every category `.db` of a
+  job as one Asset Catalog data source (`assetlib:<job>`). Houdini 22.0.466
+  does not keep it (or any .db) as the shared catalog source, so the panel
+  passes each asset's own category `.db` to Paint Instances instead.
+- Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
+  `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,
+  `info <job> prop/chair --status approved`, `category <job> furniture`,
+  `sample <folder>` (a fake job to try it on).
+
 ## Known limits
 
 - Shot Builder is beta in Houdini 22; layouts and APIs may change.
@@ -138,4 +189,5 @@ each part does.
 
 `tests/` (pytest): settings and folder safety (`test_projcontrol.py`), Shot
 Builder config and units (`test_usdproject.py`), HIO frame range
-(`test_hio_range.py`).
+(`test_hio_range.py`), asset library (`test_assetlib.py`, `test_library_ui.py`; the widget
+tests need PySide6 and run offscreen).
