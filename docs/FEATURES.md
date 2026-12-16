@@ -20,6 +20,33 @@ each part does.
 - Settings live in `<job>/.settings.json`, written under a file lock, so two
   launchers or Houdini sessions don't overwrite each other's changes.
 
+## Job folders
+
+A new job gets this layout; only the work tree is made per shot, asset and
+set. Caches, renders and publishes are made per Shot Builder unit by the
+tools that write them.
+
+```text
+<job>/
+  _pipeline/   job config: OCIO, scripts, tool overrides
+  io/in/       everything received: YYYYMMDD_<from>/
+  io/out/      everything sent: YYYYMMDD_<to>_<review|final>/
+  ref/  editorial/  plates/<seq>/<shot>/  tmp/
+  assets/<type>/<asset>/<task>/houdini/<branch>/
+  sets/<set>/<task>/houdini/<branch>/
+  sequences/<seq>/[<shot>/]<task>/houdini/<branch>/   (episodes/<ep>/... if episodic)
+  publish/usd/      Shot Builder
+  publish/assets/   Component Builder + <category>.db catalogs
+  render/<unit type>/<unit>/<task>/v###/
+  cache/<unit type>/<unit>/<task>/
+```
+
+- Houdini gets the task's shared cache folder as `$JOB_CACHE` (e.g.
+  `<job>/cache/shot/sq010_sh0010/fx`); use it as File Cache's Base Directory.
+  Each branch also has `geo/` for the artist's own caches.
+- Jobs made before this layout keep their old `cache/`, `renders/` and
+  `publish/<seq>` mirror folders; nothing is moved.
+
 ## Shot Builder integration
 
 - Every job gets a Shot Builder config at `publish/usd/project.json`, kept in

@@ -49,8 +49,8 @@ class ProjectController:
         sm (SettingsManager | None): Manager for reading/writing job settings.
         settings (dict): Last known settings of the current job.
         fs (FilesystemManager): Manager for filesystem operations.
-        subdirs (list[str]): Base subdirectories that mirror the shot tree.
-        asset_subdirs (list[str]): Subdirectories that mirror the asset tree.
+        subdirs (list[str]): Extra folders mirrored for each shot-tree item (none).
+        asset_subdirs (list[str]): Folders that hold the asset tree.
     """
 
     def __init__(self, root_path: Path, job: Job | None = None):
@@ -72,17 +72,17 @@ class ProjectController:
         self.set_template: dict = {}
         self.fs = FilesystemManager()
 
-        # Base directory structure mirrored for every episode/sequence/shot.
-        # The episodes/sequences folder is added per job by `unit_subdirs`.
-        self.subdirs = ["cache", "renders/3d", "renders/comp", "publish"]
+        # Only the work tree is made per episode/sequence/shot, asset and
+        # set: publish/usd (Shot Builder), publish/assets (Component Builder),
+        # render/ and cache/ are filled per unit by the tools that write them.
+        # Jobs made before this keep their old cache/renders/publish mirrors.
+        self.subdirs: list[str] = []
 
-        # Default asset subdirectories
-        self.asset_subdirs = [f"{x}/assets" for x in self.subdirs]
-        self.asset_subdirs.append("assets")
+        # Asset work folders (assets/<type>/<name>/<task>)
+        self.asset_subdirs = ["assets"]
 
-        # Set subdirectories (sets/<name>/<task>, publish/sets/<name>/<task>...)
-        self.set_subdirs = [f"{x}/sets" for x in self.subdirs]
-        self.set_subdirs.append("sets")
+        # Set work folders (sets/<name>/<task>)
+        self.set_subdirs = ["sets"]
 
         self.set_job(job)
         logging.debug("Initialized ProjectController with root_path=%s", root_path)
