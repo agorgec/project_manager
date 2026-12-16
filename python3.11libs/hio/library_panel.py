@@ -16,18 +16,15 @@ The asset library browser (assetlib/browser.py) as a Houdini Python panel
 
 Dragging assets out of the grid carries their hpr: paths as text.
 
-For Paint Instances and the stock Asset Catalog to see every category at
-once, ``use_job_library`` makes husdplugins/datasources/assetlib_job.py
-(all of the job's .db files) Houdini's shared Asset Catalog and layout
-data source (Paint Instances reads both). pythonrc
-does this at startup in sessions started from the launcher; set
-ASSETLIB_LAYOUT_SOURCE=0 to keep Houdini's default catalog.
+Each category .db also opens in Houdini's stock Asset Catalog pane
+(publish/assets/<category>/<category>.db).
 """
 
 from __future__ import annotations
 
 import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import hou
@@ -37,61 +34,32 @@ from assetlib import library
 from assetlib.browser import AssetBrowser, stylesheet
 from assetlib.catalog import Catalog, item_uuid
 
-SOURCE_PREFIX = "assetlib:"
-ENV_SWITCH = "ASSETLIB_LAYOUT_SOURCE"
 
-
-# --------------------------------------------------------------------------- #
-# Shared layout data source
-# --------------------------------------------------------------------------- #
 
 def job_path() -> str | None:
     return os.environ.get("PROJECT_PATH") or None
 
 
-def source_id(job) -> str:
-    return f"{SOURCE_PREFIX}{Path(job).as_posix()}"
+@contextmanager
+def _file_lookup(source):
+    """
+    Houdini's asset classes look an item's file path up in the shared layout
+    source (layout.assetlayoutinterface.getFileNamePath), not in the source
+    they were given. For the duration of the call, look it up in `source`.
+    Setting the shared source instead does not stick for .db or Python
+    sources in Houdini 22.0.466 (it reads back as an empty source).
+    """
+    import layout.assetlayoutinterface as ali_module
+    original = ali_module.getFileNamePath
 
+    def lookup(ident, datasource=None):
+        return original(ident, datasource if datasource is not None else source)
 
-def is_job_library_shared(job) -> bool:
+    ali_module.getFileNamePath = lookup
     try:
-        sources = (hou.ui.sharedLayoutDataSource(), hou.ui.sharedAssetGalleryDataSource(None))
-        return all(s is not None and s.sourceIdentifier() == source_id(job) for s in sources)
-    except Exception:
-        return False
-
-
-def use_job_library(job=None) -> bool:
-    """Make every category .db of the job Houdini's shared Asset Catalog and
-    layout source (Paint Instances looks items up in both)."""
-    job = job or job_path()
-    if not job or not hou.isUIAvailable():
-        return False
-    source = hou.AssetGalleryDataSource(source_id(job))
-    if not source.isValid():
-        logging.warning("Asset library data source not available for %s "
-                        "(is husdplugins/datasources on HOUDINI_PATH?)", job)
-        return False
-    hou.ui.setSharedLayoutDataSource(source)
-    hou.ui.setSharedAssetGalleryDataSource(source, None)
-    logging.debug("Shared asset catalog and layout source: %s", source_id(job))
-    return True
-
-
-def reload_layout_source() -> None:
-    try:
-        hou.ui.reloadSharedLayoutDataSource()
-        hou.ui.reloadSharedAssetGalleryDataSource(None)
-    except Exception:
-        logging.debug("Could not reload the layout data source", exc_info=True)
-
-
-def startup() -> None:
-    """pythonrc: use the job library for Asset Catalog and layout, unless switched off."""
-    if os.environ.get(ENV_SWITCH, "1") == "0":
-        return
-    import hdefereval
-    hdefereval.executeDeferred(use_job_library)
+        yield
+    finally:
+        ali_module.getFileNamePath = original
 
 
 # --------------------------------------------------------------------------- #
@@ -132,10 +100,6 @@ def add_to_paint_instances(job, assets):
     if not published:
         raise RuntimeError("Only published assets can be added.")
     _ensure_in_catalog(job, published)
-    if not is_job_library_shared(job) and not use_job_library(job):
-        raise RuntimeError("The job's asset library could not be made the Asset Catalog source.")
-    reload_layout_source()
-    source = hou.ui.sharedAssetGalleryDataSource(None)
 
     network, editor = _target_network()
     with hou.undos.group("Add assets to Paint Instances"):
@@ -143,7 +107,9 @@ def add_to_paint_instances(job, assets):
         ali = ALI.instance()
         ali.setCurrentNode(node)
         for a in published:
-            ali.createAsset(item_uuid(a.key), source)
+            source = hou.AssetGalleryDataSource(str(library.catalog_path(job, a.category)))
+            with _file_lookup(source):
+                ali.createAsset(item_uuid(a.key), source)
     # Same as dropping on the prototype list: tell an active paint state
     try:
         import toolutils
@@ -234,7 +200,6 @@ class LibraryPanel(QtWidgets.QWidget):
             logging.exception("Asset library sync failed")
             QtWidgets.QMessageBox.warning(self, "Asset library", str(e))
             return
-        reload_layout_source()
         self.browser.refresh()
         written = sum(r.written for r in reports)
         hou.ui.setStatusMessage(f"Asset library: {written} assets in {len(reports)} catalogs")

@@ -154,12 +154,10 @@ each part does.
   or a new one after the selected LOP; Houdini 22 has no Layout LOP), **Reference into
   stage** (Asset Reference LOP on `hpr:asset/<unit>/asset.usda`), **Copy
   path**, **Update catalogs**. Assets drag out as their `hpr:` paths.
-- **One layout source for the job**: `husdplugins/datasources/assetlib_job.py`
-  serves every category `.db` as one Asset Catalog data source
-  (`assetlib:<job>`). Sessions started from the launcher make it the shared
-  Asset Catalog and layout source, so the Asset Catalog pane and Paint
-  Instances list every category;
-  `ASSETLIB_LAYOUT_SOURCE=0` keeps Houdini's default catalog.
+- `husdplugins/datasources/assetlib_job.py` serves every category `.db` of a
+  job as one Asset Catalog data source (`assetlib:<job>`). Houdini 22.0.466
+  does not keep it (or any .db) as the shared catalog source, so the panel
+  passes each asset's own category `.db` to Paint Instances instead.
 - Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
   `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,
   `info <job> prop/chair --status approved`, `category <job> furniture`,

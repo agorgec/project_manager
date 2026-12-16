@@ -13,9 +13,10 @@ colours set in Houdini are saved in that category's .db. New items can't be
 added here: publish them, or add them to a category's .db directly.
 
 Houdini loads this module from husdplugins/datasources on HOUDINI_PATH (the
-launcher puts its folder first). hio/library_panel.py makes it the shared
-Asset Catalog and layout source in sessions started from the launcher, so
-the Asset Catalog pane and Paint Instances see every category.
+launcher puts its folder first). Note: Houdini 22.0.466 does not keep a
+Python (or .db) source set with hou.ui.setSharedAssetGalleryDataSource, so
+hio/library_panel.py passes each asset's category .db to Paint Instances
+directly; this source is for scripts and the Asset Catalog pane.
 """
 
 import logging
