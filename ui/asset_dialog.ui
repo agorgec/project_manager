@@ -1,143 +1,22 @@
-<?xml version='1.0' encoding='UTF-8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>Dialog</class>
  <widget class="QDialog" name="Dialog">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>400</width>
-    <height>160</height>
-   </rect>
-  </property>
-  <property name="minimumSize">
-   <size>
-    <width>400</width>
-    <height>160</height>
-   </size>
-  </property>
-  <property name="maximumSize">
-   <size>
-    <width>400</width>
-    <height>160</height>
-   </size>
-  </property>
-  <property name="windowTitle">
-   <string>Enter an Asset Name</string>
-  </property>
+  <property name="windowTitle"><string>New Asset</string></property>
   <layout class="QVBoxLayout" name="verticalLayout">
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout">
-     <item>
-      <widget class="QLineEdit" name="asset_name_lnEdit">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Maximum">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="placeholderText">
-        <string>Asset Name...</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_2">
-     <item>
-      <widget class="QLabel" name="start_frame_lbl">
-       <property name="text">
-        <string>Start Frame</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="start_frame_spBox">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="maximum">
-        <number>9999</number>
-       </property>
-       <property name="value">
-        <number>1001</number>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QLabel" name="end_frame_lbl">
-       <property name="text">
-        <string>End Frame</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QSpinBox" name="end_frame_spBox">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="maximum">
-        <number>9999</number>
-       </property>
-       <property name="value">
-        <number>1100</number>
-       </property>
-      </widget>
-     </item>
-    </layout>
-   </item>
-   <item>
-    <widget class="QDialogButtonBox" name="buttonBox">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="standardButtons">
-      <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
-     </property>
-    </widget>
-   </item>
+   <item><widget class="QLabel" name="dialog_title"><property name="text"><string>New asset</string></property></widget></item>
+   <item><widget class="QLabel" name="dialog_subtitle"><property name="text"><string>Creates the asset with its model, lookdev, rig, fx and cfx tasks.</string></property><property name="role" stdset="0"><string>muted</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+   <item><layout class="QFormLayout" name="formLayout">
+    <property name="labelAlignment"><set>Qt::AlignLeft|Qt::AlignVCenter</set></property>
+    <property name="fieldGrowthPolicy"><enum>QFormLayout::AllNonFixedFieldsGrow</enum></property>
+    <item row="0" column="0"><widget class="QLabel" name="asset_type_lbl"><property name="text"><string>Type</string></property><property name="role" stdset="0"><string>field</string></property></widget></item><item row="0" column="1"><widget class="QComboBox" name="asset_type_cmbBox"><item><property name="text"><string>Character</string></property></item><item><property name="text"><string>Environment</string></property></item><item><property name="text"><string>Prop</string></property></item><item><property name="text"><string>Vehicle</string></property></item></widget></item><item row="1" column="0"><widget class="QLabel" name="asset_name_lbl"><property name="text"><string>Name</string></property><property name="role" stdset="0"><string>field</string></property></widget></item><item row="1" column="1"><widget class="QLineEdit" name="asset_name_lnEdit"><property name="placeholderText"><string>e.g. chair</string></property></widget></item><item row="2" column="0"><widget class="QLabel" name="start_frame_lbl"><property name="text"><string>Start frame</string></property><property name="role" stdset="0"><string>field</string></property></widget></item><item row="2" column="1"><widget class="QSpinBox" name="start_frame_spBox"><property name="maximum"><number>9999</number></property><property name="value"><number>1001</number></property></widget></item><item row="3" column="0"><widget class="QLabel" name="end_frame_lbl"><property name="text"><string>End frame</string></property><property name="role" stdset="0"><string>field</string></property></widget></item><item row="3" column="1"><widget class="QSpinBox" name="end_frame_spBox"><property name="maximum"><number>9999</number></property><property name="value"><number>1100</number></property></widget></item>
+   </layout></item>
+   <item><widget class="QDialogButtonBox" name="buttonBox"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="standardButtons"><set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set></property></widget></item>
   </layout>
  </widget>
- <resources />
+ <resources/>
  <connections>
-  <connection>
-   <sender>buttonBox</sender>
-   <signal>accepted()</signal>
-   <receiver>Dialog</receiver>
-   <slot>accept()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>248</x>
-     <y>254</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>157</x>
-     <y>274</y>
-    </hint>
-   </hints>
-  </connection>
-  <connection>
-   <sender>buttonBox</sender>
-   <signal>rejected()</signal>
-   <receiver>Dialog</receiver>
-   <slot>reject()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>316</x>
-     <y>260</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>286</x>
-     <y>274</y>
-    </hint>
-   </hints>
-  </connection>
+  <connection><sender>buttonBox</sender><signal>accepted()</signal><receiver>Dialog</receiver><slot>accept()</slot></connection>
+  <connection><sender>buttonBox</sender><signal>rejected()</signal><receiver>Dialog</receiver><slot>reject()</slot></connection>
  </connections>
 </ui>

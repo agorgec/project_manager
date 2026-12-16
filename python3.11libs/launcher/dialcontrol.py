@@ -21,11 +21,12 @@ This module assumes the existence of:
 
 import logging
 from contextlib import contextmanager
-from PyQt6.QtWidgets import QDialog, QComboBox, QMessageBox, QDialogButtonBox
+from PyQt6.QtWidgets import QDialog, QComboBox, QMessageBox, QDialogButtonBox, QFormLayout, QLabel
 from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6 import QtCore, uic
-from utils.domain import Job, Episode, Sequence, Shot, Asset
+from utils.domain import Job, Episode, Sequence, Shot, Asset, Set
 from utils.projcontrol import NAME_PATTERN
+from utils.usdproject import linked_set
 
 
 class BaseDialog(QDialog):
@@ -69,8 +70,13 @@ class BaseDialog(QDialog):
                 ok.style().polish(ok)
         layout = self.layout()
         if layout is not None:
-            layout.setContentsMargins(20, 20, 20, 16)
+            layout.setContentsMargins(16, 16, 16, 16)
             layout.setSpacing(12)
+        # Labelled form rows: labels in one aligned column, 8px between rows
+        form = self.findChild(QFormLayout)
+        if form is not None:
+            form.setHorizontalSpacing(12)
+            form.setVerticalSpacing(8)
         # The .ui files pin a small fixed size; let the dialog fit the theme
         self.setMaximumSize(16777215, 16777215)
         self.setMinimumSize(380, 0)
@@ -102,6 +108,14 @@ class AssetDialog(BaseDialog):
     def __init__(self, parent=None):
         logging.debug("Initializing AssetDialog")
         super().__init__(parent, "asset_dialog.ui")
+
+
+class SetDialog(BaseDialog):
+    """Dialog for creating a Set (a location shots happen in)."""
+
+    def __init__(self, parent=None):
+        logging.debug("Initializing SetDialog")
+        super().__init__(parent, "set_dialog.ui")
 
 
 class SequenceDialog(BaseDialog):
@@ -167,7 +181,7 @@ class DialogRunner:
         self.launcher = launcher
         logging.debug("DialogRunner initialized with launcher: %s", launcher)
 
-    def run_dialog(self, dialog_cls, name_attr, on_accept):
+    def run_dialog(self, dialog_cls, name_attr, on_accept, setup=None, preview=None):
         """
         Generic runner for showing a dialog and processing the result.
 
@@ -175,12 +189,21 @@ class DialogRunner:
             dialog_cls (class): The dialog class to instantiate.
             name_attr (str): The attribute name of the QLineEdit used for name input.
             on_accept (Callable): Function to run when the dialog is accepted.
+            setup (Callable | None): Called with the dialog before it is shown,
+                e.g. to fill combo boxes.
+            preview (Callable | None): Called with the dialog; returns the
+                folder (relative to $PROJECTS) the entity will be created in,
+                shown above the buttons as you type.
         """
         logging.debug("Running dialog: %s", dialog_cls.__name__)
 
         # Create dialog and attach a name validator
         dialog = dialog_cls(self.launcher)
         getattr(dialog, name_attr).setValidator(DialogRunner.get_name_validator())
+        if setup:
+            setup(dialog)
+        if preview:
+            self._add_preview(dialog, name_attr, preview)
 
         # Run the dialog event loop
         if not dialog.exec():
@@ -197,6 +220,37 @@ class DialogRunner:
         except Exception as e:  # show the problem instead of crashing the app
             logging.exception("Failed in %s", dialog_cls.__name__)
             self._show_error(str(e))
+
+    @staticmethod
+    def _add_preview(dialog, name_attr: str, preview) -> None:
+        """Show 'Creates  <path>' above the buttons, updated as the name changes."""
+        label = QLabel(dialog)
+        label.setObjectName("preview_lbl")
+        label.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout = dialog.layout()
+        box = dialog.findChild(QDialogButtonBox)
+        layout.insertWidget(layout.indexOf(box) if box else layout.count(), label)
+
+        def update(*_):
+            name = getattr(dialog, name_attr).text().strip() or "<name>"
+            try:
+                path = preview(dialog, name)
+            except Exception:  # a preview must never break the dialog
+                logging.exception("Preview failed")
+                path = None
+            label.setText(f"CREATES   {path}" if path else "")
+            label.setVisible(bool(path))
+
+        getattr(dialog, name_attr).textChanged.connect(update)
+        for combo in dialog.findChildren(QComboBox):
+            combo.currentIndexChanged.connect(update)
+        update()
+        dialog.adjustSize()
+
+    def _job_rel(self, *parts) -> str:
+        """Path under $PROJECTS of the current job, joined with '/'."""
+        job = self.launcher.proj_control.job
+        return "/".join([job.name if job else "<project>", *parts])
 
     def _show_error(self, text: str) -> None:
         QMessageBox.critical(self.launcher, "Could not create", text)
@@ -240,15 +294,17 @@ class DialogRunner:
                 raise
 
             # Update combo box without emitting signals
-            with block_signals(self.launcher.project_combo):
-                DialogRunner.insert_alphabetically(self.launcher.project_combo, text)
-                DialogRunner.set_job_combo_to_current(self.launcher.project_combo, text)
+            # Refill (favourites first) and show the new project, without signals
+            self.launcher.fill_project_combo(select=text)
 
             logging.debug("Project created and launcher state updated")
             self.launcher.on_project_changed()
             self.launcher.tree_setter.reload()
 
-        self.run_dialog(ProjectDialog, "project_name_lnEdit", on_accept)
+        self.run_dialog(
+            ProjectDialog, "project_name_lnEdit", on_accept,
+            preview=lambda d, name: name,
+        )
 
     # --------- Episode --------- #
     def show_episode_dialog(self):
@@ -271,7 +327,10 @@ class DialogRunner:
             self.launcher.on_episode_changed()
             self.launcher.tree_setter.reload()
 
-        self.run_dialog(EpisodeDialog, "episode_name_lnEdit", on_accept)
+        self.run_dialog(
+            EpisodeDialog, "episode_name_lnEdit", on_accept,
+            preview=lambda d, name: self._job_rel("episodes", name),
+        )
 
     # --------- Sequence --------- #
     def show_sequence_dialog(self):
@@ -280,8 +339,9 @@ class DialogRunner:
 
         def on_accept(dialog):
             text = dialog.sequence_name_lnEdit.text()
-            logging.debug("Creating Sequence: %s", text)
-            sequence = Sequence(text)
+            set_name = dialog.set_cmbBox.currentData()
+            logging.debug("Creating Sequence: %s (set=%s)", text, set_name)
+            sequence = Sequence(text, set_name=set_name)
 
             # Attach sequence to current episode if episodic
             self.launcher.proj_control.create_sequence(sequence, self.launcher.episode)
@@ -299,7 +359,13 @@ class DialogRunner:
         # Ensure a project is loaded and episodic requirements are met
         if self.launcher.proj_control.job:
             if not self.launcher.is_episodic or self.launcher.episode:
-                self.run_dialog(SequenceDialog, "sequence_name_lnEdit", on_accept)
+                self.run_dialog(
+                    SequenceDialog,
+                    "sequence_name_lnEdit",
+                    on_accept,
+                    setup=lambda d: self.fill_set_combo(d.set_cmbBox, "None"),
+                    preview=lambda d, name: self._job_rel(*self._sequence_parent(), name),
+                )
             else:
                 logging.debug(
                     "Sequence creation skipped: episodic mode requires episode"
@@ -318,10 +384,13 @@ class DialogRunner:
             start = dialog.start_frame_spBox.value()
             end = dialog.end_frame_spBox.value()
             frange = (start, end)
-            logging.debug("Creating Shot: name=%s, range=%s-%s", text, start, end)
+            set_name = dialog.set_cmbBox.currentData()
+            logging.debug(
+                "Creating Shot: name=%s, range=%s-%s, set=%s", text, start, end, set_name
+            )
 
             # Create Shot domain object
-            shot = Shot(text, frange)  # frange is validated by the controller
+            shot = Shot(text, frange, set_name=set_name)  # frange is validated by the controller
             self.launcher.proj_control.create_shot(
                 shot, self.launcher.sequence, self.launcher.episode
             )
@@ -330,9 +399,62 @@ class DialogRunner:
             self.launcher.tree_setter.reload()
 
         if self.launcher.proj_control.job and self.launcher.sequence:
-            self.run_dialog(ShotDialog, "shot_name_lnEdit", on_accept)
+            self.run_dialog(
+                ShotDialog,
+                "shot_name_lnEdit",
+                on_accept,
+                setup=lambda d: self.fill_set_combo(
+                    d.set_cmbBox, self.sequence_set_label()
+                ),
+                preview=lambda d, name: self._job_rel(
+                    *self._sequence_parent(), self.launcher.sequence.name, name
+                ),
+            )
         else:
             logging.debug("Shot creation skipped: missing project or sequence")
+
+    # --------- Sets --------- #
+    def show_set_dialog(self):
+        """Show a dialog for creating a new Set."""
+        logging.debug("Opening Set dialog")
+
+        def on_accept(dialog):
+            text = dialog.set_name_lnEdit.text()
+            logging.debug("Creating Set: %s", text)
+            self.launcher.proj_control.create_set(Set(text))
+            logging.debug("Set created and launcher state updated")
+            self.launcher.tree_setter.reload()
+
+        if self.launcher.proj_control.job:
+            self.run_dialog(
+                SetDialog, "set_name_lnEdit", on_accept,
+                preview=lambda d, name: self._job_rel("sets", name),
+            )
+        else:
+            logging.debug("Set creation skipped: no project loaded")
+
+    def fill_set_combo(self, combo: QComboBox, first_label: str) -> None:
+        """
+        Fill a Set combo: `first_label` (no set of its own) followed by the
+        job's sets. currentData() is the set name, or None for the first entry.
+        """
+        combo.clear()
+        combo.addItem(first_label, None)
+        for name in self.launcher.proj_control.sets():
+            combo.addItem(name, name)
+        logging.debug("Set combo filled: %s", combo.count() - 1)
+
+    def sequence_set_label(self) -> str:
+        """'From sequence (<set>)' label for the current sequence's shots."""
+        settings = self.launcher.proj_control.settings or {}
+        sequence = self.launcher.sequence
+        episode = self.launcher.episode
+        if episode:
+            node = settings.get("episodes", {}).get(episode.name, {})
+        else:
+            node = settings.get("sequences", {})
+        set_name = linked_set(node.get(sequence.name, {})) if sequence else None
+        return f"From sequence ({set_name or 'none'})"
 
     # --------- Asset --------- #
     def shot_asset_dialog(self):
@@ -345,7 +467,7 @@ class DialogRunner:
             start = dialog.start_frame_spBox.value()
             end = dialog.end_frame_spBox.value()
             frange = (start, end)
-            asset_type = self.launcher.asset_type_combo.currentText()
+            asset_type = dialog.asset_type_cmbBox.currentText()
             logging.debug(
                 "Creating Asset: type=%s, name=%s, range=%s-%s",
                 asset_type,
@@ -362,9 +484,38 @@ class DialogRunner:
             self.launcher.tree_setter.reload()
 
         if self.launcher.proj_control.job:
-            self.run_dialog(AssetDialog, "asset_name_lnEdit", on_accept)
+            self.run_dialog(
+                AssetDialog, "asset_name_lnEdit", on_accept,
+                setup=self._fill_asset_types,
+                preview=lambda d, name: self._job_rel(
+                    "assets", d.asset_type_cmbBox.currentText().lower(), name
+                ),
+            )
         else:
             logging.debug("Asset creation skipped: no project loaded")
+
+    def _fill_asset_types(self, dialog) -> None:
+        """Offer the job's asset types; preselect the one picked in the tree."""
+        combo = dialog.asset_type_cmbBox
+        types = [
+            self.launcher.asset_type_combo.itemText(i)
+            for i in range(self.launcher.asset_type_combo.count())
+        ]
+        if types:
+            combo.clear()
+            combo.addItems(types)
+        hint = getattr(self.launcher, "asset_type_hint", None)
+        if hint:
+            index = combo.findText(hint, QtCore.Qt.MatchFlag.MatchFixedString)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+
+    def _sequence_parent(self) -> list[str]:
+        """Settings keys above a sequence: ['sequences'] or ['episodes', <ep>]."""
+        episode = self.launcher.episode
+        if self.launcher.is_episodic and episode:
+            return ["episodes", episode.name]
+        return ["sequences"]
 
     # --------- UI Utilities --------- #
 

@@ -16,7 +16,9 @@ launching production tasks within a studio pipeline.
 """
 
 from pathlib import Path
+import getpass
 import logging
+import socket
 
 from PyQt6.QtWidgets import (
     QWidget,
@@ -30,18 +32,27 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QMenu,
     QMessageBox,
+    QInputDialog,
     QFrame,
-    QScrollArea,
     QSplitter,
+    QTabBar,
+    QHBoxLayout,
+    QVBoxLayout,
+    QSizePolicy,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QHeaderView,
 )
 from PyQt6 import QtCore, uic
-from PyQt6.QtGui import QIcon, QAction
+from PyQt6.QtGui import QIcon, QAction, QColor
 
-from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE
+from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE, fit_tree_columns
 from launcher.dialcontrol import DialogRunner
 from launcher.services import Services
-from launcher.shotpanel import ShotPanel
+from launcher.shotpanel import ShotPanel, PUBLISH_ROLE, ago, layer_label, publish_menu, run_publish_action, image_tip, publish_image, version_text
 
+from utils import store, userprefs
+from utils.usdproject import linked_set, unit_key_paths
 from utils.domain import Job, Episode, Sequence
 from utils.projcontrol import ProjectController
 from utils.logger import LoggerSetup
@@ -106,6 +117,7 @@ class Launcher(QWidget):
         self.sequence_btn: QPushButton = self.findChild(QPushButton, "sequence_btn")
         self.shot_btn: QPushButton = self.findChild(QPushButton, "shot_btn")
         self.asset_btn: QPushButton = self.findChild(QPushButton, "asset_btn")
+        self.set_btn: QPushButton = self.findChild(QPushButton, "set_btn")
 
         self.proj_size_label: QLabel = self.findChild(QLabel, "proj_size_label")
         self.usage_label: QLabel = self.findChild(QLabel, "usage_label")
@@ -121,34 +133,230 @@ class Launcher(QWidget):
 
         logging.debug("UI widgets successfully linked to attributes.")
 
-    def _make_sidebar_scrollable(self):
-        """
-        Put the sidebar in a scroll area, so on short screens (or with large
-        display scaling) it scrolls instead of squashing and cropping.
-        """
-        sidebar = self.findChild(QFrame, "sidebar")
-        root = self.layout()
-        if sidebar is None or root is None:
-            return
-        index = root.indexOf(sidebar)
-        root.removeWidget(sidebar)
+    # Tabs over the project tree: (label, settings group keys shown)
+    TABS = [
+        ("SHOTS", ("episodes", "sequences")),
+        ("ASSETS", ("assets",)),
+        ("SETS", ("sets",)),
+        ("ACTIVITY", ()),           # newest USD publishes across the job
+    ]
+    ACTIVITY_LIMIT = 200
+    TAB_EMPTY = {
+        "SHOTS": ("Select a sequence or shot", "Its tasks, versions and frame range appear here."),
+        "ASSETS": ("Select an asset", "Its model, lookdev, rig, fx and cfx tasks appear here."),
+        "SETS": ("Select a set", "Its layout and lighting tasks appear here."),
+        "ACTIVITY": ("Select a publish", "Newest Shot Builder publishes across the job. "
+                     "Select one to see its shot, asset or set; double-click to go there."),
+    }
 
-        scroll = QScrollArea(self)
-        scroll.setObjectName("sidebar_scroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(
-            QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-        scroll.setWidget(sidebar)
-        scroll.setFixedWidth(sidebar.minimumWidth() + 24)
-        root.insertWidget(index, scroll)
+    def _build_layout(self):
+        """
+        Arrange the window: a top bar (title, project, episode, search,
+        user), the project tree in SHOTS / ASSETS / SETS tabs next to the
+        detail panel, and a status bar with the log and storage at the
+        bottom. Widgets come from project_creator.ui; the old sidebar of
+        create forms is hidden (its combos still hold the launcher state).
+        """
+        root = self.layout()
+        sidebar = self.findChild(QFrame, "sidebar")
+        main_area = self.findChild(QFrame, "main_area")
+        root.removeWidget(sidebar)
+        root.removeWidget(main_area)
+        sidebar.hide()
+
+        shell = QWidget(self)
+        shell.setObjectName("shell")
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(0)
+        shell_layout.addWidget(self._build_top_bar())
+        shell_layout.addWidget(main_area, 1)
+        shell_layout.addWidget(self._build_status_bar())
+        root.addWidget(shell)
+
+        main_area.layout().setContentsMargins(16, 12, 16, 12)
+        main_area.layout().setSpacing(12)
+        # The old page header (title + search) moved to the top bar
+        for i in range(main_area.layout().count()):
+            item = main_area.layout().itemAt(i)
+            if item.layout() is not None and item.layout().objectName() == "header_layout":
+                main_area.layout().takeAt(i)
+                break
+        self.log_browser.setMaximumHeight(180)
+        self._build_tree_card()
+        self._build_shot_panel()
+
+    def _build_top_bar(self) -> QFrame:
+        """Title, project and episode pickers, search, user and machine."""
+        bar = QFrame(self)
+        bar.setObjectName("top_bar")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(16, 10, 16, 10)
+        row.setSpacing(8)
+
+        brand = QVBoxLayout()
+        brand.setSpacing(0)
+        for name in ("app_title", "app_subtitle"):
+            label = self.findChild(QLabel, name)
+            if label is not None:
+                brand.addWidget(label)
+        row.addLayout(brand)
+        row.addSpacing(24)
+
+        def field(text: str) -> QLabel:
+            label = QLabel(text)
+            label.setProperty("role", "section")
+            label.setObjectName("bar_label")
+            return label
+
+        row.addWidget(field("PROJECT"))
+        self.project_combo.setMinimumWidth(180)
+        row.addWidget(self.project_combo)
+        # Star: make the shown project a favourite (favourites list first)
+        self.fav_btn = QPushButton("☆", bar)
+        self.fav_btn.setObjectName("fav_btn")
+        self.fav_btn.setCheckable(True)
+        self.fav_btn.setFixedSize(30, 30)
+        self.fav_btn.clicked.connect(self._toggle_current_favourite)
+        row.addWidget(self.fav_btn)
+        self.project_btn.setText("+")
+        self.project_btn.setToolTip("New project")
+        self.project_btn.setFixedWidth(30)
+        row.addWidget(self.project_btn)
+
+        # Episode picker: shown for episodic jobs only
+        self._episode_box = QWidget(bar)
+        ep_row = QHBoxLayout(self._episode_box)
+        ep_row.setContentsMargins(12, 0, 0, 0)
+        ep_row.setSpacing(8)
+        ep_row.addWidget(field("EPISODE"))
+        self.episode_combo.setMinimumWidth(120)
+        ep_row.addWidget(self.episode_combo)
+        self.episode_btn.setText("+")
+        self.episode_btn.setToolTip("New episode")
+        self.episode_btn.setFixedWidth(30)
+        ep_row.addWidget(self.episode_btn)
+        row.addWidget(self._episode_box)
+
+        if self.page_title is not None:
+            self.page_title.hide()
+        if self.page_subtitle is not None:
+            row.addSpacing(8)
+            row.addWidget(self.page_subtitle)
+        row.addStretch(1)
+
+        self.search_bar.setMinimumWidth(260)
+        self.search_bar.setMaximumWidth(360)
+        row.addWidget(self.search_bar)
+        row.addSpacing(8)
+
+        who = QLabel(f"{getpass.getuser()}  ·  {socket.gethostname()}")
+        who.setObjectName("user_lbl")
+        who.setToolTip("User and workstation")
+        row.addWidget(who)
+        return bar
+
+    def _build_status_bar(self) -> QFrame:
+        """Log toggle with the last log line, storage, and the debug switch."""
+        bar = QFrame(self)
+        bar.setObjectName("status_bar")
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(16, 6, 16, 6)
+        row.setSpacing(10)
+
+        self.log_toggle = QPushButton("LOG")
+        self.log_toggle.setObjectName("log_toggle")
+        self.log_toggle.setCheckable(True)
+        self.log_toggle.setToolTip("Show or hide the log")
+        self.log_toggle.toggled.connect(self._on_log_toggled)
+        row.addWidget(self.log_toggle)
+
+        self.last_log = QLabel("")
+        self.last_log.setObjectName("last_log")
+        self.last_log.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.last_log, 1)
+
+        storage = QLabel("STORAGE")
+        storage.setProperty("role", "section")
+        storage.setObjectName("bar_label")
+        row.addWidget(storage)
+        row.addWidget(self.usage_label)
+        self.usage_bar.setFixedWidth(120)
+        row.addWidget(self.usage_bar)
+        row.addWidget(self.proj_size_label)
+        row.addSpacing(8)
+        self.debug.setText("Debug")
+        self.debug.setToolTip("Log debug messages too")
+        row.addWidget(self.debug)
+        return bar
+
+    def _build_tree_card(self) -> None:
+        """Tabs and the '+ New' menu above the project tree."""
+        tree_card = self.findChild(QFrame, "tree_card")
+        tree_layout = tree_card.layout()
+        for name in ("tree_lbl", "tree_hint"):
+            label = self.findChild(QLabel, name)
+            if label is not None:
+                label.hide()
+
+        self.tabs = QTabBar(tree_card)
+        self.tabs.setObjectName("tree_tabs")
+        self.tabs.setExpanding(False)
+        self.tabs.setDrawBase(False)
+        self.tabs.setUsesScrollButtons(False)      # all four tabs always visible
+        for label, _groups in self.TABS:
+            self.tabs.addTab(label)
+
+        # Compact "+" so SHOTS | ASSETS | SETS | ACTIVITY fit at the panel's
+        # minimum width
+        self.new_btn = QPushButton("+")
+        self.new_btn.setToolTip("New shot, sequence, asset or set")
+        self.new_btn.setFixedSize(30, 28)
+        self.new_btn.setObjectName("new_btn")
+        self.new_btn.setProperty("variant", "primary")
+        self.new_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.new_menu = QMenu(self.new_btn)
+        self.new_menu.aboutToShow.connect(self._fill_new_menu)
+        self.new_btn.setMenu(self.new_menu)
+
+        header = QHBoxLayout()
+        header.setSpacing(8)
+        header.addWidget(self.tabs)
+        header.addStretch(1)
+        header.addWidget(self.new_btn)
+        tree_layout.insertLayout(0, header)
+
+        # ACTIVITY tab: newest publishes across the job, in place of the tree
+        self.activity = QTreeWidget(tree_card)
+        self.activity.setObjectName("activity_list")
+        self.activity.setColumnCount(4)
+        self.activity.setHeaderLabels(["PUBLISH", "VER", "BY", "WHEN"])
+        self.activity.setRootIsDecorated(False)
+        self.activity.setUniformRowHeights(True)
+        self.activity.setAllColumnsShowFocus(True)
+        self.activity.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        activity_header = self.activity.header()
+        activity_header.setStretchLastSection(False)
+        activity_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for col in (1, 2, 3):
+            activity_header.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.activity.hide()
+        self.activity_empty = QLabel("No publishes yet. Publish from Shot Output or Component Output in a task.")
+        self.activity_empty.setProperty("role", "muted")
+        self.activity_empty.setWordWrap(True)
+        self.activity_empty.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
+        self.activity_empty.hide()
+        tree_layout.addWidget(self.activity, 1)
+        tree_layout.addWidget(self.activity_empty, 1)
+        self.activity.currentItemChanged.connect(self._on_activity_selected)
+        self.activity.itemDoubleClicked.connect(self._go_to_publish)
+        self.activity.customContextMenuRequested.connect(self._on_activity_menu)
 
     def _build_shot_panel(self):
         """
         Put the project tree and the shot panel side by side: the tree lists
-        episodes, sequences, shots and assets; the panel shows the selected
-        shot's tasks and versions.
+        episodes, sequences, shots, assets and sets (one tab each); the panel
+        shows the selected item's tasks and versions.
         """
         self.shot_panel = ShotPanel(self)
         tree_card = self.findChild(QFrame, "tree_card")
@@ -161,21 +369,253 @@ class Launcher(QWidget):
         splitter = QSplitter(QtCore.Qt.Orientation.Horizontal)
         splitter.setObjectName("content_splitter")
         splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(14)
+        splitter.setHandleWidth(12)
         splitter.addWidget(tree_card)
         splitter.addWidget(self.shot_panel)
         splitter.setStretchFactor(0, 2)
-        splitter.setStretchFactor(1, 3)
-        tree_card.setMinimumWidth(240)
-        self.shot_panel.setMinimumWidth(380)
+        splitter.setStretchFactor(1, 5)
+        splitter.setSizes([340, 860])
+        tree_card.setMinimumWidth(300)
+        self.shot_panel.setMinimumWidth(420)
         main_layout.insertWidget(index, splitter, 1)
 
-        tree_lbl = self.findChild(QLabel, "tree_lbl")
-        if tree_lbl:
-            tree_lbl.setText("PROJECT")
-        tree_hint = self.findChild(QLabel, "tree_hint")
-        if tree_hint:
-            tree_hint.setText("Select a sequence, shot or asset")
+    # ------------------------------------------
+    # Tabs, '+ New' and selection context
+    # ------------------------------------------
+    def _group_item(self, keys):
+        """Top-level tree item of the first settings group in `keys` that exists."""
+        root = self.tree_setter.model.invisibleRootItem()
+        for key in keys:
+            for row in range(root.rowCount()):
+                child = root.child(row)
+                if child.data(KEY_ROLE) == key:
+                    return child
+        return None
+
+    def _apply_tab_root(self) -> None:
+        """Show only the current tab's group in the tree."""
+        _label, groups = self.TABS[self.tabs.currentIndex()]
+        group = self._group_item(groups)
+        if group is not None:
+            self.task_tree.setRootIndex(group.index())
+        else:
+            # Nothing of this kind yet: an empty group keeps the tree empty
+            self.task_tree.setRootIndex(QtCore.QModelIndex())
+            for row in range(self.tree_setter.model.rowCount()):
+                self.task_tree.setRowHidden(row, QtCore.QModelIndex(), True)
+        fit_tree_columns(self.task_tree)
+
+    def _activity_tab(self) -> bool:
+        return hasattr(self, "tabs") and self.TABS[self.tabs.currentIndex()][0] == "ACTIVITY"
+
+    def _on_tab_changed(self, _index: int) -> None:
+        activity = self._activity_tab()
+        self.task_tree.setVisible(not activity)
+        if activity:
+            self.fill_activity()
+        else:
+            self.activity.hide()
+            self.activity_empty.hide()
+        self._apply_tab_root()
+        self.task_tree.setCurrentIndex(QtCore.QModelIndex())
+        self.task_tree.clearSelection()
+        self._filter_items(self.search_bar.text())
+        title, text = self.TAB_EMPTY[self.TABS[self.tabs.currentIndex()][0]]
+        self.shot_panel.show_empty(title, text)
+
+    # ------------------------------------------
+    # Activity: newest USD publishes
+    # ------------------------------------------
+    def fill_activity(self) -> None:
+        """List the job's newest publishes (filtered by the search text)."""
+        self.activity.clear()
+        job = self.proj_control.job_path if self.proj_control.job else None
+        records = store.recent_publishes(job, self.ACTIVITY_LIMIT) if job else []
+        self._unit_paths = unit_key_paths(self.proj_control.settings) if job else {}
+        text = self.search_bar.text().strip().lower()
+        mono = self.shot_panel._mono
+        for rec in records:
+            what = f"{rec.unit}  ›  {layer_label(rec)}"
+            if text and text not in f"{what} {rec.user} {rec.comment} {rec.task}".lower():
+                continue
+            item = QTreeWidgetItem([what, version_text(rec, short=True), rec.user, ago(rec)])
+            item.setData(0, PUBLISH_ROLE, rec)
+            item.setFont(1, mono)
+            item.setFont(3, mono)
+            tip = image_tip(
+                [f"{rec.hpr}  ({version_text(rec)})"]
+                + ([store.FIRST_PUBLISH_NOTE] if store.is_first_publish(rec) else [])
+                + [rec.comment or "No comment",
+                 f"{rec.user}, {rec.time.replace('T', ' ')}" + (f", task {rec.task}" if rec.task else "")],
+                publish_image(rec))
+            warning = store.mismatch(rec, job, self._unit_paths)
+            if warning:
+                tip = (f"⚠ Possibly published to the wrong place: {warning}\n" + tip
+                       if not tip.startswith("<img") else
+                       tip.replace("<br>", f"<br><b>⚠ Possibly published to the wrong place:</b> {warning}<br>", 1))
+                item.setText(0, f"⚠ {what}")
+            for col in range(4):
+                item.setToolTip(col, tip)
+                if str(rec.file) in getattr(self, "_fresh_files", ()):
+                    item.setForeground(col, QColor("#ff8a1f"))
+                elif warning:
+                    item.setForeground(col, QColor("#ffc14d"))
+            self.activity.addTopLevelItem(item)
+        shown = self.activity.topLevelItemCount()
+        self.activity.setVisible(bool(shown))
+        self.activity_empty.setText(
+            "No publishes match the search." if records and not shown else
+            "No publishes yet. Publish from a Shot Output or Component Output "
+            "in a task, and they appear here.")
+        self.activity_empty.setVisible(not shown)
+        logging.debug("Activity: %d publishes listed", shown)
+
+    def _activity_key_path(self, rec):
+        return getattr(self, "_unit_paths", {}).get(f"{rec.unit_type}/{rec.unit}")
+
+    def _on_activity_selected(self, item, *_):
+        """Show the publish's shot, asset or set with its PUBLISHES tab."""
+        rec = item.data(0, PUBLISH_ROLE) if item else None
+        if rec is None:
+            return
+        key_path = self._activity_key_path(rec)
+        if key_path is None:
+            self.shot_panel.show_empty(f"{rec.unit_type}/{rec.unit}",
+                                       "This unit is not in the launcher's project tree.")
+            return
+        self.shot_panel.show_shot(key_path)
+        self.shot_panel.show_publishes(rec.layer, rec.version)
+
+    def _go_to_publish(self, item, *_):
+        """Double-click: open the publish's item in its tree tab."""
+        rec = item.data(0, PUBLISH_ROLE) if item else None
+        key_path = self._activity_key_path(rec) if rec else None
+        if key_path and self.select_tree_path(key_path):
+            self.shot_panel.show_publishes(rec.layer, rec.version)
+
+    def _on_activity_menu(self, pos) -> None:
+        item = self.activity.itemAt(pos)
+        rec = item.data(0, PUBLISH_ROLE) if item else None
+        if rec is None:
+            return
+        menu, actions = publish_menu(self, rec, self.services)
+        menu.addSeparator()
+        go = menu.addAction("Go to " + "/".join(self._activity_key_path(rec) or []) if self._activity_key_path(rec) else "Not in the project tree")
+        go.setEnabled(bool(self._activity_key_path(rec)))
+        action = menu.exec(self.activity.viewport().mapToGlobal(pos))
+        if action in actions:
+            run_publish_action(actions[action], rec, self.services, self)
+        elif action == go:
+            self._go_to_publish(item)
+
+    def _tab_for_group(self, group_key: str) -> int:
+        for i, (_label, groups) in enumerate(self.TABS):
+            if group_key in groups:
+                return i
+        return 0
+
+    def _selected_key_path(self) -> tuple[list[str], str | None]:
+        """Key path and user_role of the selected tree row ([] if none)."""
+        index = self.task_tree.currentIndex()
+        if not index.isValid():
+            return [], None
+        item = self.tree_setter.model.itemFromIndex(index.siblingAtColumn(0))
+        return self._key_path(item), item.data(QtCore.Qt.ItemDataRole.UserRole)
+
+    def _sync_context(self, key_path: list[str], role: str | None) -> None:
+        """
+        Make the selected row the context for '+ New': its episode and
+        sequence (for new sequences and shots) and its asset type.
+        """
+        if not key_path:
+            return
+        if key_path[0] == "episodes" and len(key_path) >= 2:
+            if self.episode_combo.currentText() != key_path[1]:
+                index = self.episode_combo.findText(key_path[1])
+                if index >= 0:
+                    self.episode_combo.setCurrentIndex(index)  # updates self.episode
+        if key_path[0] in ("sequences", "episodes"):
+            seq = None
+            if role == "sequence":
+                seq = key_path[-1]
+            elif role == "shot":
+                seq = key_path[-2]
+            if seq:
+                self.sequence = Sequence(seq)
+        if key_path[0] == "assets" and len(key_path) >= 2:
+            self.asset_type_hint = key_path[1]
+
+    def _fill_new_menu(self) -> None:
+        """'+ New' entries for the current tab and selection."""
+        menu = self.new_menu
+        menu.clear()
+        has_job = self.proj_control.job is not None
+        label = self.TABS[self.tabs.currentIndex()][0]
+        key_path, role = self._selected_key_path()
+        if label == "SHOTS":
+            if self.is_episodic:
+                menu.addAction("New episode…", self.runner.show_episode_dialog).setEnabled(has_job)
+            act = menu.addAction("New sequence…", self._new_sequence)
+            act.setEnabled(has_job)
+            seq = self._selected_sequence(key_path, role)
+            act = menu.addAction(f"New shot in {seq}…" if seq else "New shot…", self._new_shot)
+            act.setEnabled(has_job and bool(seq))
+            if not seq:
+                act.setToolTip("Select a sequence or one of its shots first")
+                menu.setToolTipsVisible(True)
+        elif label == "ASSETS":
+            menu.addAction("New asset…", self._new_asset).setEnabled(has_job)
+        elif label == "SETS":
+            menu.addAction("New set…", self.runner.show_set_dialog).setEnabled(has_job)
+        menu.addSeparator()
+        menu.addAction("New project…", self.runner.show_project_dialog)
+
+    @staticmethod
+    def _selected_sequence(key_path, role) -> str | None:
+        if role == "sequence":
+            return key_path[-1]
+        if role == "shot":
+            return key_path[-2]
+        return None
+
+    def _new_sequence(self) -> None:
+        """New sequence (in the selected or picked episode for episodic jobs)."""
+        key_path, role = self._selected_key_path()
+        self._sync_context(key_path, role)
+        if self.is_episodic and self.episode is None:
+            QMessageBox.information(self, "No episode", "Create or pick an episode first.")
+            return
+        self.runner.show_sequence_dialog()
+
+    def _new_shot(self) -> None:
+        """New shot in the selected sequence (or the sequence of the selected shot)."""
+        key_path, role = self._selected_key_path()
+        seq = self._selected_sequence(key_path, role)
+        if not seq:
+            QMessageBox.information(
+                self, "No sequence", "Select a sequence (or a shot in it) first."
+            )
+            return
+        self._sync_context(key_path, role)
+        self.sequence = Sequence(seq)
+        self.runner.show_shot_dialog()
+
+    def _new_asset(self) -> None:
+        """New asset; the type selected in the tree is preselected."""
+        key_path, role = self._selected_key_path()
+        self.asset_type_hint = None
+        self._sync_context(key_path, role)
+        self.runner.shot_asset_dialog()
+
+    def _on_log_toggled(self, shown: bool) -> None:
+        self.log_browser.setVisible(shown)
+        self.log_toggle.setText("LOG  ▾" if shown else "LOG  ▸")
+
+    def _on_log_changed(self) -> None:
+        """Show the newest log line in the status bar."""
+        text = self.log_browser.toPlainText().rstrip().rsplit("\n", 1)[-1]
+        self.last_log.setText(text)
+        self.last_log.setToolTip(text)
 
     def _on_tree_selection(self, *_):
         """Show the selected shot or asset in the shot panel."""
@@ -185,20 +625,31 @@ class Launcher(QWidget):
             return
         item = self.tree_setter.model.itemFromIndex(index.siblingAtColumn(0))
         role = item.data(QtCore.Qt.ItemDataRole.UserRole)
-        if role in ("shot", "sequence", "asset"):
+        self._sync_context(self._key_path(item), role)
+        if role in ("shot", "sequence", "asset", "set"):
             self.shot_panel.show_shot(self._key_path(item))
             return
         count = item.rowCount()
         if count:
-            kind = {"episode": "sequences", "asset_type": "assets"}.get(role, "items")
+            kind = {"episode": "sequence", "asset_type": "asset"}.get(role, "item")
             self.shot_panel.show_empty(
-                item.text(), f"{count} {kind} — select one to see its tasks."
+                item.text(),
+                f"{count} {kind}{'s' if count != 1 else ''} — select one to see its tasks.",
             )
         else:
             self.shot_panel.show_empty(item.text(), "Nothing here yet.")
 
     def select_tree_path(self, key_path) -> bool:
         """Select the tree row at a settings key path. Returns False if missing."""
+        if key_path and hasattr(self, "tabs"):
+            tab = self._tab_for_group(key_path[0])
+            if tab != self.tabs.currentIndex():
+                with QtCore.QSignalBlocker(self.tabs):
+                    self.tabs.setCurrentIndex(tab)
+                self._apply_tab_root()
+                self.task_tree.show()
+                self.activity.hide()
+                self.activity_empty.hide()
         item = self.tree_setter.model.invisibleRootItem()
         for key in key_path:
             match = None
@@ -216,14 +667,20 @@ class Launcher(QWidget):
 
     def _after_tree_reload(self):
         """Re-select the shot that was shown before the tree was rebuilt."""
+        if hasattr(self, "tabs"):
+            self._apply_tab_root()
+            if self._activity_tab():
+                self.fill_activity()
+                return
         key_path = getattr(self, "shot_panel", None) and self.shot_panel.key_path
         if not key_path or not self.select_tree_path(key_path):
             if hasattr(self, "shot_panel"):
-                self.shot_panel.show_empty()
+                title, text = self.TAB_EMPTY[self.TABS[self.tabs.currentIndex()][0]]
+                self.shot_panel.show_empty(title, text)
 
     def _setup_widgets(self):
         """Initialize logger, combos, tree, and UI elements."""
-        self._make_sidebar_scrollable()
+        self._build_layout()
         self.logger = LoggerSetup(self.log_browser).get_logger()
         logging.debug("Logger initialized for log browser.")
 
@@ -241,11 +698,11 @@ class Launcher(QWidget):
         self.task_tree.setContextMenuPolicy(
             QtCore.Qt.ContextMenuPolicy.CustomContextMenu
         )
-        self._build_shot_panel()
         logging.debug("Task tree initialized with context menu support.")
 
         self.usage_label.setToolTip(str(self.root_path))
         self.log_browser.setVisible(False)
+        self._on_log_toggled(False)
 
         # Setup search bar action
         search_action = QAction(QIcon(icon_path("search.svg")), "Search", self.search_bar)
@@ -276,11 +733,15 @@ class Launcher(QWidget):
         self.sequence_btn.clicked.connect(self.runner.show_sequence_dialog)
         self.shot_btn.clicked.connect(self.runner.show_shot_dialog)
         self.asset_btn.clicked.connect(self.runner.shot_asset_dialog)
+        if self.set_btn is not None:
+            self.set_btn.clicked.connect(self.runner.show_set_dialog)
 
         self.task_tree.selectionModel().currentChanged.connect(self._on_tree_selection)
         self.task_tree.customContextMenuRequested.connect(self._on_context_menu)
 
         self.debug.toggled.connect(self._on_debug_checked)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self.log_browser.textChanged.connect(self._on_log_changed)
         self.search_bar.textChanged.connect(self._filter_items)
 
     def _setup_timer(self):
@@ -290,21 +751,209 @@ class Launcher(QWidget):
         timer.start(60000)
         logging.debug("Disk usage update timer started (interval: 60s).")
 
+        # Live update: publishes and HIO saves show up without a restart.
+        # Checked every few seconds while the window is active, and when it
+        # becomes active again (polling also sees saves from other machines
+        # on a network share, which a file watcher can miss).
+        self._live_state = None
+        self._fresh_files: set[str] = set()
+        self._live_timer = QtCore.QTimer(self)
+        self._live_timer.timeout.connect(self.check_for_changes)
+        self._live_timer.start(self.LIVE_INTERVAL_MS)
+        QtWidgets_app = QtCore.QCoreApplication.instance()
+        if QtWidgets_app is not None and hasattr(QtWidgets_app, "applicationStateChanged"):
+            QtWidgets_app.applicationStateChanged.connect(self._on_app_state)
+
+    LIVE_INTERVAL_MS = 5000
+    FRESH_MS = 8000                       # how long new Activity rows stay lit
+
+    def _live_signature(self):
+        """(job, version files, record files, settings mtime) of the open job."""
+        pc = self.proj_control
+        if not pc.job:
+            return None
+        job = Path(pc.job_path)
+        files = frozenset(store.snapshot(job))
+        records = frozenset(str(r) for r in store.usd_root(job).glob("*/*/*/.records/*.json"))
+        try:
+            settings = (job / ".settings.json").stat().st_mtime
+        except OSError:
+            settings = 0
+        return str(job), files, records, settings
+
+    @staticmethod
+    def _version_of_record(record) -> str | None:
+        """Version file a .records/<name>.json belongs to."""
+        record = Path(record)
+        for f in record.parent.parent.glob(record.stem + ".*"):
+            if f.is_file():
+                return str(f)
+        return None
+
+    def _on_app_state(self, state) -> None:
+        if state == QtCore.Qt.ApplicationState.ApplicationActive:
+            self.check_for_changes()
+
+    def check_for_changes(self, force: bool = False) -> bool:
+        """
+        Redraw what is on screen when a publish, a publish record or an HIO
+        save appeared since the last check. Skipped while the window is in
+        the background (unless `force`). True when something changed.
+        """
+        if not force and not self.isActiveWindow():
+            return False
+        try:
+            state = self._live_signature()
+        except Exception:
+            logging.exception("Live update check failed")
+            return False
+        previous, self._live_state = self._live_state, state
+        # First look, another job, or nothing new: nothing to show
+        if previous is None or state is None or previous[0] != state[0] or state == previous:
+            return False
+        new_files = set(state[1] - previous[1])
+        new_files |= {v for v in map(self._version_of_record, state[2] - previous[2]) if v}
+        if state[3] != previous[3]:
+            self.services.refresh_settings()      # HIO saved a version
+        if new_files:
+            self._fresh_files |= new_files
+            self._announce(sorted(new_files))
+            QtCore.QTimer.singleShot(self.FRESH_MS, self._clear_fresh)
+        if self._activity_tab():
+            self.fill_activity()
+        if getattr(self.shot_panel, "key_path", None):
+            self.shot_panel.refresh()
+        logging.debug("Live update: %d new or recorded versions", len(new_files))
+        return True
+
+    def _announce(self, files) -> None:
+        """'New publish: sq01_sh01 anim v004 by agorgec' in the status bar."""
+        # Only real publishes: not the empty layers and unit layer the
+        # launcher creates for a new shot, asset or set
+        recs = [r for r in map(store.read_version, files) if r and not (r.empty or r.structural)]
+        notes = [f"{r.unit} {layer_label(r)} {r.label}"
+                 + (" (first publish)" if store.is_first_publish(r) else "")
+                 + (f" by {r.user}" if r.user else "")
+                 for r in recs[:3]]
+        if notes:
+            more = f"  (+{len(recs) - 3} more)" if len(recs) > 3 else ""
+            text = "New publish: " + ", ".join(notes) + more
+            logging.info(text)
+            self.last_log.setText(text)          # without the log line's prefix
+
+    def _clear_fresh(self) -> None:
+        self._fresh_files.clear()
+        if self._activity_tab():
+            self.fill_activity()
+
     # ----------------------------
     # SIGNAL HANDLERS
     # ----------------------------
     def _populate_projects(self) -> None:
         """Populate projects combo box from available project folders."""
         logging.debug("Populating project combo box.")
-        valid_projects = self.proj_control.get_valid_projects()
-        if valid_projects:
-            label = f"projects: {str(valid_projects)}"
-            ComboSetup(self.project_combo).populate_combo(valid_projects, label)
-            logging.debug("Projects populated: %s", valid_projects)
+        self.fill_project_combo()
+        self._setup_project_combo_extras()
 
         self._set_job()
         self.tree_setter.reload()
         logging.debug("Project tree reloaded.")
+
+    # ------------------------------------------
+    # Favourite projects
+    # ------------------------------------------
+    def _project_folder(self, name: str) -> Path:
+        return Path(self.root_path) / name
+
+    def fill_project_combo(self, select: str | None = None) -> None:
+        """
+        (Re)fill the PROJECT picker: favourites first (★, by name), a
+        separator, then every other project by name. Keeps the shown project
+        (or selects `select`) without emitting a project change.
+        """
+        combo = self.project_combo
+        current = select or combo.currentText()
+        projects = self.proj_control.get_valid_projects()
+        favs = set(userprefs.favourite_projects())
+        fav_names = sorted((p for p in projects if str(self._project_folder(p).resolve()) in favs),
+                           key=str.lower)
+        others = [p for p in projects if p not in fav_names]
+        star = QIcon(icon_path("star.svg"))
+        old = combo.blockSignals(True)
+        try:
+            combo.clear()
+            for name in fav_names:
+                combo.addItem(star, name)
+                combo.setItemData(combo.count() - 1, "Favourite · right-click to remove",
+                                  QtCore.Qt.ItemDataRole.ToolTipRole)
+            if fav_names and others:
+                combo.insertSeparator(combo.count())
+            for name in others:
+                combo.addItem(name)
+            index = combo.findText(current, QtCore.Qt.MatchFlag.MatchFixedString) if current else -1
+            combo.setCurrentIndex(index if index >= 0 else (0 if combo.count() else -1))
+        finally:
+            combo.blockSignals(old)
+        logging.debug("Projects populated: favourites %s, others %s", fav_names, others)
+        self._update_fav_button()
+
+    def _setup_project_combo_extras(self) -> None:
+        """Type-to-filter (any part of the name) and right-click favourites
+        in the dropdown. Runs once."""
+        if getattr(self, "_project_extras_done", False):
+            return
+        self._project_extras_done = True
+        completer = self.project_combo.completer()
+        if completer is not None:
+            completer.setFilterMode(QtCore.Qt.MatchFlag.MatchContains)
+            completer.setCaseSensitivity(QtCore.Qt.CaseSensitivity.CaseInsensitive)
+            completer.setCompletionMode(completer.CompletionMode.PopupCompletion)
+        view = self.project_combo.view()
+        view.setContextMenuPolicy(QtCore.Qt.ContextMenuPolicy.CustomContextMenu)
+        view.customContextMenuRequested.connect(self._on_project_list_menu)
+
+    def _on_project_list_menu(self, pos) -> None:
+        """Right-click on a project in the dropdown: add/remove favourite."""
+        view = self.project_combo.view()
+        index = view.indexAt(pos)
+        name = index.data() if index.isValid() else None
+        if not name:
+            return
+        fav = userprefs.is_favourite(self._project_folder(name))
+        menu = QMenu(view)
+        action = menu.addAction("Remove from favourites" if fav else "Add to favourites")
+        if menu.exec(view.viewport().mapToGlobal(pos)) == action:
+            self.set_project_favourite(name, not fav)
+            self.project_combo.showPopup()
+
+    def set_project_favourite(self, name: str, on: bool) -> None:
+        """Add or remove a project from the favourites and refill the picker."""
+        try:
+            userprefs.set_favourite(self._project_folder(name), on)
+        except OSError as e:
+            logging.error("Cannot save favourites: %s", e)
+            return
+        self.fill_project_combo()
+        logging.info("%s %s favourites", name, "added to" if on else "removed from")
+
+    def _toggle_current_favourite(self) -> None:
+        name = self.project_combo.currentText()
+        if name and self.project_combo.findText(name, QtCore.Qt.MatchFlag.MatchFixedString) >= 0:
+            self.set_project_favourite(name, not userprefs.is_favourite(self._project_folder(name)))
+        else:
+            self._update_fav_button()
+
+    def _update_fav_button(self) -> None:
+        """Filled star when the shown project is a favourite."""
+        btn = getattr(self, "fav_btn", None)
+        if btn is None:
+            return
+        name = self.project_combo.currentText()
+        on = bool(name) and userprefs.is_favourite(self._project_folder(name))
+        btn.setChecked(on)
+        btn.setText("★" if on else "☆")
+        btn.setToolTip(f"Remove {name} from favourites" if on else
+                       f"Add {name} to favourites (listed first)" if name else "Favourite project")
 
     def _populate_combo(self, section: str, combo, parent: str | None = None) -> None:
         """
@@ -380,6 +1029,7 @@ class Launcher(QWidget):
     def on_project_changed(self):
         """Handle project change event."""
         logging.debug("Project changed.")
+        self._update_fav_button()
         self._set_job()
         self._update_header()
         self._update_episodic_ui()
@@ -461,11 +1111,13 @@ class Launcher(QWidget):
         self.episode_combo.setEnabled(self.is_episodic)
         self.episode_btn.setEnabled(self.is_episodic)
         self.episode_label.setEnabled(self.is_episodic)
+        if hasattr(self, "_episode_box"):
+            self._episode_box.setVisible(self.is_episodic)
 
     def _on_debug_checked(self, checked):
-        """Toggle debug log visibility and logging level."""
-        self.log_browser.setVisible(checked)
+        """Switch debug logging on or off (and open the log when switching on)."""
         if checked:
+            self.log_toggle.setChecked(True)
             self.logger.setLevel(logging.DEBUG)
             logging.debug("Debug mode enabled.")
         else:
@@ -473,7 +1125,9 @@ class Launcher(QWidget):
             logging.info("Debug mode disabled.")
 
     def _filter_items(self, text):
-        """Filter items in task tree based on search text."""
+        """Filter items in task tree (or the activity list) based on search text."""
+        if self._activity_tab() and hasattr(self, "activity"):
+            self.fill_activity()
         logging.debug("Filtering items with text: '%s'", text)
         text = text.strip().lower()
         model = self.task_tree.model()
@@ -513,7 +1167,27 @@ class Launcher(QWidget):
 
         logging.debug("Context menu opened on item: %s", item.text())
 
+        role = item.data(QtCore.Qt.ItemDataRole.UserRole)
+        key_path = self._key_path(item)
+        # Same entries as '+ New', for the clicked row
+        new_actions = {}
+        if role in ("sequence", "shot"):
+            seq = self._selected_sequence(key_path, role)
+            new_actions[menu.addAction(f"New shot in {seq}…")] = self._new_shot
+        elif role == "episode" or key_path in (["sequences"], ["episodes"]):
+            new_actions[menu.addAction("New sequence…")] = self._new_sequence
+        elif key_path and key_path[0] == "assets":
+            new_actions[menu.addAction("New asset…")] = self._new_asset
+        elif key_path and key_path[0] == "sets":
+            new_actions[menu.addAction("New set…")] = self.runner.show_set_dialog
+        if new_actions:
+            menu.addSeparator()
+
         go_to = menu.addAction(QIcon(icon_path("folder-open.svg")), "Open folder")
+
+        assign_set = None
+        if item.data(QtCore.Qt.ItemDataRole.UserRole) in ("sequence", "shot"):
+            assign_set = menu.addAction("Assign set…")
 
         omit = None
         if item.data(QtCore.Qt.ItemDataRole.UserRole) in (
@@ -521,15 +1195,22 @@ class Launcher(QWidget):
             "sequence",
             "shot",
             "asset",
+            "set",
         ):
             menu.addSeparator()
             omit = menu.addAction(f"Omit '{item.text()}'")
 
+        # Right-click selects the row, so '+ New' entries use it as context
+        self.task_tree.setCurrentIndex(index.siblingAtColumn(0))
         action = menu.exec(self.task_tree.viewport().mapToGlobal(pos))
-        if action == go_to:
+        if action in new_actions:
+            new_actions[action]()
+        elif action == go_to:
             self.services.open_in_file_manager(
                 self.services.folder_for(self._key_path(item))
             )
+        elif assign_set and action == assign_set:
+            self._assign_set(item)
         elif omit and action == omit:
             logging.debug("Omit selected for item: %s", item.text())
             msg = QMessageBox(self)
@@ -563,6 +1244,50 @@ class Launcher(QWidget):
                 self.tree_setter.reload()
             else:
                 logging.debug("Omit cancelled for item: %s", item.text())
+
+    def _assign_set(self, item) -> None:
+        """Pick the set (Shot Builder set unit) of a sequence or shot."""
+        key_path = self._key_path(item)
+        is_sequence = item.data(QtCore.Qt.ItemDataRole.UserRole) == "sequence"
+        set_names = self.proj_control.sets()
+        if not set_names:
+            QMessageBox.information(
+                self,
+                "No sets",
+                "Create a set first (SETS tab › + New).",
+            )
+            return
+
+        node = self.proj_control.settings
+        for key in key_path:
+            node = node.get(key, {}) if isinstance(node, dict) else {}
+        current = linked_set(node) if isinstance(node, dict) else None
+        first = "None" if is_sequence else "From sequence"
+        options = [first] + set_names
+        choice, ok = QInputDialog.getItem(
+            self,
+            "Assign set",
+            f"Set for '{item.text()}':"
+            + ("" if is_sequence else "\n(layered on top of its sequence's)"),
+            options,
+            options.index(current) if current in set_names else 0,
+            False,
+        )
+        if not ok:
+            return
+        set_name = None if choice == first else choice
+        try:
+            self.proj_control.assign_set(key_path, set_name)
+        except Exception as e:
+            logging.exception("Could not assign a set to %s", key_path)
+            QMessageBox.critical(self, "Could not assign set", str(e))
+            return
+        logging.info(
+            "Set of %s is now %s (Shot Builder updates on next Houdini launch)",
+            "/".join(key_path),
+            set_name,
+        )
+        self.tree_setter.reload()
 
     @staticmethod
     def _key_path(item) -> list[str]:

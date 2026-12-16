@@ -21,10 +21,12 @@ import logging
 import os
 import sys
 import traceback
+from PyQt6.QtGui import QFontDatabase
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from launcher.launcher import Launcher
-from utils.theme import load_stylesheet
+from launcher.widgets import FractionalScaleRepaint, OpaquePopups
+from utils.theme import load_fonts, load_stylesheet
 
 
 def center_window(window):
@@ -72,7 +74,23 @@ def main():
     sys.excepthook = _excepthook
     app = QApplication(sys.argv)
     app.setStyle("Fusion")  # consistent base for the stylesheet
+    load_fonts(QFontDatabase)
     app.setStyleSheet(load_stylesheet())
+
+    # Solid (never translucent) combo lists, menus and tooltips
+    app._opaque_popups = OpaquePopups(app)
+    app.installEventFilter(app._opaque_popups)
+
+    # Fractional display scaling (KDE Wayland at 120%, ...) leaves redraw
+    # trails under the mouse; repaint a little more there
+    if FractionalScaleRepaint.needed(app):
+        app._repaint_fix = FractionalScaleRepaint(app)
+        app.installEventFilter(app._repaint_fix)
+        # Remove it before Qt tears the widgets down (a Python filter called
+        # during QApplication destruction crashes PyQt)
+        app.aboutToQuit.connect(lambda: app.removeEventFilter(app._repaint_fix))
+        logging.debug("Fractional scaling: repaint workaround on")
+    app.aboutToQuit.connect(lambda: app.removeEventFilter(app._opaque_popups))
 
     # Load root path from environment
     root_path = os.getenv("PROJECTS")
