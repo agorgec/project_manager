@@ -125,6 +125,27 @@ each part does.
   that is showing; blank images are discarded. Shown in the launcher and in
   HIO's tooltips.
 
+## Asset library (`assetlib`, in progress)
+
+- **One Asset Catalog `.db` per category** (launcher asset type):
+  `publish/assets/<category>/<category>.db`, in the schema Houdini 22 writes,
+  so the stock Asset Catalog and Layout LOP open it. Plain Python writes it;
+  no Houdini needed.
+- Each item points at the asset unit's `hpr:asset/<unit>/asset.usda` (always
+  the latest of every department), with the newest publish snapshot as its
+  thumbnail, its tags, and metadata (unit, status, description, versions,
+  published by/at).
+- The publish folder is the truth: `sync` rebuilds the catalogs from it, adds
+  and updates items, and removes items of assets that are gone. Items added
+  by hand in Houdini are left alone.
+- Tags, description and status of an asset live on its entry in
+  `.settings.json`; the job's tag vocabulary in `library/tags`. Tags are
+  lowercased with spaces turned into `_`.
+- Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
+  `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,
+  `info <job> prop/chair --status approved`, `category <job> furniture`,
+  `sample <folder>` (a fake job to try it on).
+
 ## Known limits
 
 - Shot Builder is beta in Houdini 22; layouts and APIs may change.
@@ -138,4 +159,4 @@ each part does.
 
 `tests/` (pytest): settings and folder safety (`test_projcontrol.py`), Shot
 Builder config and units (`test_usdproject.py`), HIO frame range
-(`test_hio_range.py`).
+(`test_hio_range.py`), asset library (`test_assetlib.py`).
