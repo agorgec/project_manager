@@ -129,7 +129,7 @@ each part does.
 
 - **One Asset Catalog `.db` per category** (launcher asset type):
   `publish/assets/<category>/<category>.db`, in the schema Houdini 22 writes,
-  so the stock Asset Catalog and Layout LOP open it. Plain Python writes it;
+  so the stock Asset Catalog and Paint Instances open it. Plain Python writes it;
   no Houdini needed.
 - Each item points at the asset unit's `hpr:asset/<unit>/asset.usda` (always
   the latest of every department), with the newest publish snapshot as its
@@ -149,14 +149,16 @@ each part does.
   snapshot is Component Output's rendered thumbnail when there is one.
 - **Asset Library panel** (Houdini: New Pane Tab > Asset Library): category
   list, thumbnail grid, search, tag chips, status and published filters,
-  details with each department's latest version. Actions: **Add to Layout**
-  (double click; adds to the current Layout LOP's assets), **Reference into
+  details with each department's latest version. Actions: **Add to Paint
+  Instances** (double click; prototypes of the selected Paint Instances LOP,
+  or a new one after the selected LOP; Houdini 22 has no Layout LOP), **Reference into
   stage** (Asset Reference LOP on `hpr:asset/<unit>/asset.usda`), **Copy
   path**, **Update catalogs**. Assets drag out as their `hpr:` paths.
 - **One layout source for the job**: `husdplugins/datasources/assetlib_job.py`
   serves every category `.db` as one Asset Catalog data source
   (`assetlib:<job>`). Sessions started from the launcher make it the shared
-  layout source, so the Layout LOP and Asset Catalog list every category;
+  Asset Catalog and layout source, so the Asset Catalog pane and Paint
+  Instances list every category;
   `ASSETLIB_LAYOUT_SOURCE=0` keeps Houdini's default catalog.
 - Command line (`PYTHONPATH=python3.11libs`): `python -m assetlib sync <job>`,
   `list <job> [text] --tag hero`, `tag <job> vehicle/truck --add ground`,

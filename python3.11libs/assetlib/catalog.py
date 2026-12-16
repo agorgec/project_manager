@@ -6,7 +6,7 @@ Python, so the launcher can create and update them without Houdini.
 
 The schema below is the one Houdini 22.0 writes (``hou.AssetGalleryDataSource``
 on a new file). A file written here opens in the stock Asset Catalog pane, the
-Layout LOP and ``hou.AssetGalleryDataSource`` with its labels, file paths,
+Paint Instances and ``hou.AssetGalleryDataSource`` with its labels, file paths,
 tags and metadata. Checked against Houdini 22.0.466.
 
 Items this module writes carry the metadata key ``MANAGED_KEY`` (the asset's

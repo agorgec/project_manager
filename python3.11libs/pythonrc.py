@@ -41,7 +41,7 @@ if os.environ.get("PROJECT_PATH") and os.environ.get("HOUDINI_SHOTBUILDER_PROJEC
         logging.exception("Could not register thumbnail refresh")
 
     try:
-        # Layout LOP and Asset Catalog show every category .db of the job
+        # Asset Catalog and Paint Instances show every category .db of the job
         # (hio/library_panel.py); ASSETLIB_LAYOUT_SOURCE=0 keeps Houdini's own
         import hou
         if hou.isUIAvailable():

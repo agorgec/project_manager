@@ -4,9 +4,10 @@ library_panel.py  (runs inside Houdini)
 The asset library browser (assetlib/browser.py) as a Houdini Python panel
 (python_panels/assetlib_browser.pypanel), with Houdini actions:
 
-  Add to Layout          adds the selected assets to the current Layout
-                         LOP's asset list (the same call the stock Asset
-                         Catalog's "Add to" button makes)
+  Add to Paint Instances adds the selected assets as prototypes of the
+                         selected Paint Instances LOP (Houdini 22's
+                         replacement for the Layout LOP), or of a new one
+                         wired after the selected LOP
   Reference into stage   an Asset Reference LOP per asset, pointing at
                          hpr:asset/<unit>/asset.usda (always the latest)
   Copy path              the hpr: path, for any file parm
@@ -15,9 +16,10 @@ The asset library browser (assetlib/browser.py) as a Houdini Python panel
 
 Dragging assets out of the grid carries their hpr: paths as text.
 
-For the Layout LOP and the stock Asset Catalog to see every category at
+For Paint Instances and the stock Asset Catalog to see every category at
 once, ``use_job_library`` makes husdplugins/datasources/assetlib_job.py
-(all of the job's .db files) Houdini's shared layout data source. pythonrc
+(all of the job's .db files) Houdini's shared Asset Catalog and layout
+data source (Paint Instances reads both). pythonrc
 does this at startup in sessions started from the launcher; set
 ASSETLIB_LAYOUT_SOURCE=0 to keep Houdini's default catalog.
 """
@@ -53,14 +55,15 @@ def source_id(job) -> str:
 
 def is_job_library_shared(job) -> bool:
     try:
-        current = hou.ui.sharedLayoutDataSource()
-        return current is not None and current.sourceIdentifier() == source_id(job)
+        sources = (hou.ui.sharedLayoutDataSource(), hou.ui.sharedAssetGalleryDataSource(None))
+        return all(s is not None and s.sourceIdentifier() == source_id(job) for s in sources)
     except Exception:
         return False
 
 
 def use_job_library(job=None) -> bool:
-    """Make every category .db of the job Houdini's shared layout source."""
+    """Make every category .db of the job Houdini's shared Asset Catalog and
+    layout source (Paint Instances looks items up in both)."""
     job = job or job_path()
     if not job or not hou.isUIAvailable():
         return False
@@ -70,19 +73,21 @@ def use_job_library(job=None) -> bool:
                         "(is husdplugins/datasources on HOUDINI_PATH?)", job)
         return False
     hou.ui.setSharedLayoutDataSource(source)
-    logging.debug("Shared layout data source: %s", source_id(job))
+    hou.ui.setSharedAssetGalleryDataSource(source, None)
+    logging.debug("Shared asset catalog and layout source: %s", source_id(job))
     return True
 
 
 def reload_layout_source() -> None:
     try:
         hou.ui.reloadSharedLayoutDataSource()
+        hou.ui.reloadSharedAssetGalleryDataSource(None)
     except Exception:
         logging.debug("Could not reload the layout data source", exc_info=True)
 
 
 def startup() -> None:
-    """pythonrc: use the job library for layout, unless switched off."""
+    """pythonrc: use the job library for Asset Catalog and layout, unless switched off."""
     if os.environ.get(ENV_SWITCH, "1") == "0":
         return
     import hdefereval
@@ -102,19 +107,53 @@ def _ensure_in_catalog(job, assets) -> None:
             library.write_assets(job, category, missing)
 
 
-def add_to_layout(job, assets) -> None:
-    """Add assets to the current Layout LOP's asset list."""
+def _paint_instances_node(network, editor):
+    """The selected Paint Instances LOP, else a new one after the selected LOP."""
+    selected = hou.selectedNodes()
+    for node in selected:
+        if node.type().name().split("::")[0] == "paintinstances":
+            return node
+    previous = next((n for n in reversed(selected) if n.parent() == network), None)
+    node = network.createNode("paintinstances")
+    if previous is not None:
+        node.setInput(0, previous)
+    node.moveToGoodPosition()
+    node.setSelected(True, clear_all_selected=True)
+    node.setDisplayFlag(True)
+    if editor is not None:
+        editor.homeToSelection()
+    return node
+
+
+def add_to_paint_instances(job, assets):
+    """Add assets as prototypes of a Paint Instances LOP. Returns the node."""
     import layout.assetlayoutinterface as ALI
     published = [a for a in assets if a.published]
     if not published:
-        raise RuntimeError("Only published assets can be added to a layout.")
-    if ALI.instance().currentLayoutNode() is None:
-        raise RuntimeError("Select a Layout LOP first.")
+        raise RuntimeError("Only published assets can be added.")
     _ensure_in_catalog(job, published)
     if not is_job_library_shared(job) and not use_job_library(job):
-        raise RuntimeError("The job's asset library could not be made the layout source.")
+        raise RuntimeError("The job's asset library could not be made the Asset Catalog source.")
     reload_layout_source()
-    ALI.instance().prototypesAdded([item_uuid(a.key) for a in published])
+    source = hou.ui.sharedAssetGalleryDataSource(None)
+
+    network, editor = _target_network()
+    with hou.undos.group("Add assets to Paint Instances"):
+        node = _paint_instances_node(network, editor)
+        ali = ALI.instance()
+        ali.setCurrentNode(node)
+        for a in published:
+            ali.createAsset(item_uuid(a.key), source)
+    # Same as dropping on the prototype list: tell an active paint state
+    try:
+        import toolutils
+        viewer = toolutils.sceneViewer()
+        if viewer and viewer.currentState() == "sidefx_lop_paintinstances" \
+                and viewer.currentNode() == node:
+            viewer.runStateCommand("prototypes_added")
+    except Exception:
+        logging.debug("No paint state to notify", exc_info=True)
+    return node
 
 
 def _target_network():
@@ -170,8 +209,10 @@ class LibraryPanel(QtWidgets.QWidget):
         layout.addWidget(self.browser)
 
         b = self.browser
-        b.add_action("Add to Layout", lambda assets: add_to_layout(b.job, assets), primary=True,
-                     tooltip="Add to the current Layout LOP's assets")
+        b.add_action("Add to Paint Instances",
+                     lambda assets: add_to_paint_instances(b.job, assets), primary=True,
+                     tooltip="Prototypes of the selected Paint Instances LOP "
+                             "(or a new one after the selected LOP)")
         b.add_action("Reference into stage", reference_into_stage,
                      tooltip="Asset Reference LOP per asset, always the latest version")
         b.add_action("Copy path", copy_path, tooltip="hpr: path of the asset")

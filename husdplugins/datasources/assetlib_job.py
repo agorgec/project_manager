@@ -1,7 +1,7 @@
 """
 Asset Catalog data source for a whole job: every category's .db at once.
 
-Houdini's stock Asset Catalog and Layout LOP show one .db at a time. This
+Houdini's stock Asset Catalog and Paint Instances show one .db at a time. This
 data source answers for all of a job's catalogs together, so every category
 is in one list:
 
@@ -14,7 +14,8 @@ added here: publish them, or add them to a category's .db directly.
 
 Houdini loads this module from husdplugins/datasources on HOUDINI_PATH (the
 launcher puts its folder first). hio/library_panel.py makes it the shared
-layout source in sessions started from the launcher.
+Asset Catalog and layout source in sessions started from the launcher, so
+the Asset Catalog pane and Paint Instances see every category.
 """
 
 import logging
@@ -105,7 +106,9 @@ class JobLibraryDataSource(husd.datasource.DataSource):
         return list(self._call(item_id, "childItemIds", default=()) or ())
 
     def sourceTypeName(self, item_id):
-        return "assetlib_job_source"
+        # The item's own source type: Houdini picks the asset class that
+        # builds prototypes (Paint Instances) by this name
+        return self._call(item_id, "sourceTypeName", default="sidefx_usd_database_source")
 
     def typeName(self, item_id):
         return self._call(item_id, "typeName", default="asset")
