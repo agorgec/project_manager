@@ -92,7 +92,9 @@ tools that write them.
 - **Sequence workflow**: work in a sequence task and publish into its shots
   with multi-shot.
 - **Component Output** (asset tasks) exports to
-  `publish/assets/<type>/<name>/<task>/component/vNNN/`.
+  `publish/assets/<type>/<name>/<task>/component/vNNN/`, numbered like the
+  department layer version it publishes (`component/v004` is `lookdev v004`;
+  the layer's v001 is the launcher's empty placeholder, so exports start at v002).
 - **Publish records**: every publish writes `.records/<layer>_vNNN.json`
   (user, task, hip, comment, Houdini version, node) and a viewport
   **snapshot** `.records/<layer>_vNNN.png` (one flipbook per publish, copied to
