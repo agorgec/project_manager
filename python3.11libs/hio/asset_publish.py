@@ -103,6 +103,11 @@ def on_created(node) -> bool:
             node.parm(script).set(code)
             node.parm(f"l{script}").set("python")
         node.setUserData(USER_DATA_KEY, "1")
+        try:
+            from hio import component_thumbnail
+            component_thumbnail.setup(node)
+        except Exception:
+            logging.exception("Could not set up the thumbnail of %s", node.path())
         node.setComment(f"Publishes to asset/{ctx['unit']} ({ctx['task']})")
         from hio import publish_record
         publish_record._add_comment_parm(node)
@@ -160,6 +165,11 @@ def post_export(node) -> str | None:
     if not exported or not Path(exported).is_file():
         logging.warning("Component export not found, nothing published: %s", exported)
         return None
+    try:
+        from hio import component_thumbnail
+        component_thumbnail.render(node, Path(exported).parent)
+    except Exception:
+        logging.exception("Could not render the thumbnail of %s", node.path())
     hip = None
     try:
         import hou
@@ -189,7 +199,7 @@ def _write_record(hpr_path: str, node, exported) -> None:
         try:
             from hio import asset_library
             extra.update(asset_library.record_extra(node))
-            snapshot = asset_library.component_thumbnail(node)
+            snapshot = asset_library.component_thumbnail(node, Path(exported).parent)
         except Exception:
             logging.exception("No asset library fields for the record of %s", hpr_path)
         publish_record.write_for(version_file, node, extra=extra, snapshot_from=snapshot)

@@ -174,6 +174,16 @@ tools that write them.
   current values. A publish saves them to `.settings.json` and the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
+- **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
+  new Component Output in an asset task has its Thumbnail tab set to Render
+  (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene
+  (camera, lights, backdrop) into its second input; on export the asset is
+  rendered with husk through Second Input > Camera (or the scene's first
+  camera when empty) to `component/vNNN/thumbnail.png`, which becomes the
+  publish snapshot and the library thumbnail. With no second input or no
+  camera, the viewport snapshot is used as before. Component Output's own
+  Generate Thumbnail button is not used: in Render mode it only renders the
+  camera `/__HoudiniThumbnailCamera__`.
 - **Browser** (`assetlib/browser.py`), one widget for Houdini (PySide6) and
   the launcher (PyQt6; `assetlib/qt.py` picks the binding): categories with
   counts, asset cards (snapshot, status, latest version, departments, age),

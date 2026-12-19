@@ -140,8 +140,14 @@ def record_extra(node) -> dict:
             "status": _value(node, STATUS_PARM) or library.DEFAULT_STATUS}
 
 
-def component_thumbnail(node) -> Path | None:
-    """The image Component Output rendered for this export, if it has one."""
+def component_thumbnail(node, folder: str | Path | None = None) -> Path | None:
+    """The image Component Output rendered for this export, if it has one:
+    thumbnail.png in the export's version `folder` (hio.component_thumbnail),
+    else where Component Output's own thumbnail render writes."""
+    if folder is not None:
+        path = Path(folder) / "thumbnail.png"
+        if path.is_file():
+            return path
     try:
         render = node.node("thumbnail_render")
         path = Path(render.evalParm("outputimage")) if render else None
