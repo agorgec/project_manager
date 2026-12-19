@@ -314,14 +314,21 @@ class ThumbLabel(QtWidgets.QLabel):
 # --------------------------------------------------------------------------- #
 
 class AssetModel(QtGui.QStandardItemModel):
-    """Grid items that drag as the asset's file path (text) plus its key."""
+    """
+    Grid items drag as the asset's hpr: path (text), its key (MIME_TYPE) and,
+    when the job is known, its unit layer folder as a file URL. The URL is
+    what Houdini hands to scripts/externaldragdrop.py on a drop into a
+    viewport or network editor (also from the launcher, another process),
+    which makes an Asset Reference LOP (hio/library_drop.py).
+    """
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.assets: dict[str, library.Asset] = {}
+        self.job: str | None = None
 
     def mimeTypes(self):
-        return ["text/plain", MIME_TYPE]
+        return ["text/plain", "text/uri-list", MIME_TYPE]
 
     def mimeData(self, indexes):
         keys = []
@@ -334,6 +341,10 @@ class AssetModel(QtGui.QStandardItemModel):
         data.setText("\n".join(a.file_path for a in assets))
         payload = [{"key": a.key, "unit": a.unit, "file": a.file_path} for a in assets]
         data.setData(MIME_TYPE, QtCore.QByteArray(json.dumps(payload).encode("utf-8")))
+        if self.job:
+            data.setUrls([QtCore.QUrl.fromLocalFile(str(a.unit_layer(self.job)))
+                          for a in assets if a.published])
+            data.setText("\n".join(a.file_path for a in assets))   # setUrls replaced it
         return data
 
 
@@ -1077,6 +1088,7 @@ class AssetBrowser(QtWidgets.QWidget):
         selected = [a.key for a in self.selected_assets()]
         self.model.clear()
         self.model.assets = {a.key: a for a in self._assets}
+        self.model.job = str(self._job) if self._job else None
         shown = self._filtered()
         for a in shown:
             item = QtGui.QStandardItem(a.name)

@@ -193,7 +193,9 @@ tools that write them.
   (category, name, newest publish, status), thumbnail size slider (F5
   rescans, Ctrl+F searches), details with tags, each department's latest
   version, the `hpr:` path, and **Edit details** (tags, description, status).
-  **Sync catalogs** rebuilds the `.db` files. Assets drag out as their `hpr:` paths.
+  **Sync catalogs** rebuilds the `.db` files. Assets drag out as their `hpr:` paths;
+  dropped on a Houdini viewport or network editor (from the panel or the launcher)
+  they become Asset Reference LOPs (`scripts/externaldragdrop.py`, `hio/library_drop.py`).
 - **Asset Library panel** (Houdini: New Pane Tab > Asset Library). Actions:
   **Add to Paint Instances** (double click; prototypes of the selected Paint
   Instances LOP, or a new one after the selected LOP; Houdini 22 has no
