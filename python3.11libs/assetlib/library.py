@@ -92,6 +92,17 @@ class Asset:
         return (Path(job_path) / "publish" / "usd" / ASSET_UNIT_TYPE / self.unit
                 / f"{ASSET_UNIT_TYPE}.usda")
 
+    def has_unit_layer(self, job_path) -> bool:
+        """True once the unit layer has a version. Shot Builder (HPR) layers
+        are folders of versions: asset.usda/asset_v001.usda, ..."""
+        layer = self.unit_layer(job_path)
+        if layer.is_file():
+            return True
+        try:
+            return any(store.VERSION_RE.match(p.name) for p in layer.iterdir() if p.is_file())
+        except OSError:
+            return False
+
     def versions_label(self) -> str:
         """e.g. "lookdev v002, model v003"."""
         return ", ".join(f"{Path(layer).stem} {rec.label}"
