@@ -14,7 +14,9 @@ The asset library browser (assetlib/browser.py) as a Houdini Python panel
   Update catalogs        rebuilds the category .db files from the publish
                          folder (assetlib.library.sync)
 
-Dragging assets out of the grid carries their hpr: paths as text.
+Dragging assets out of the grid carries their hpr: paths as text; dropped
+on a viewport or network editor they become Asset Reference LOPs
+(hio/library_drop.py, through scripts/externaldragdrop.py).
 
 Each category .db also opens in Houdini's stock Asset Catalog pane
 (publish/assets/<category>/<category>.db).
@@ -134,18 +136,24 @@ def _target_network():
 
 def reference_into_stage(assets) -> list:
     """One Asset Reference LOP per asset, chained below the selected LOP."""
+    return reference_paths([(a.name, a.file_path) for a in assets])
+
+
+def reference_paths(assets: list[tuple[str, str]]) -> list:
+    """One Asset Reference LOP per (name, hpr path), chained below the
+    selected LOP of the LOP network in view (else /stage)."""
     network, editor = _target_network()
     selected = [n for n in hou.selectedNodes() if n.parent() == network]
     previous = selected[-1] if selected else None
     created = []
     with hou.undos.group("Reference assets from the library"):
-        for a in assets:
-            node = network.createNode("assetreference", f"{a.name}_ref")
-            node.parm("filepath").set(a.file_path)
-            node.parm("primpath").set(f"/{a.name}")
+        for name, path in assets:
+            node = network.createNode("assetreference", f"{name}_ref")
+            node.parm("filepath").set(path)
+            node.parm("primpath").set(f"/{name}")
             if previous is not None:
                 node.setInput(0, previous)
-                node.moveToGoodPosition()
+            node.moveToGoodPosition()
             previous = node
             created.append(node)
     if created:

@@ -58,12 +58,14 @@ class LibraryView(QtWidgets.QWidget):
         job = self.browser.job
         for a in assets:
             layer = a.unit_layer(job)
-            if not layer.is_file():
+            if not a.has_unit_layer(job):
                 QtWidgets.QMessageBox.warning(
                     self, "Open in usdview",
                     f"{a.name} has no unit layer yet:\n{layer}\n\nPublish it from Component Output first.")
                 continue
-            self.launcher.services.open_in_usdview(layer)
+            # by its hpr: path: the unit layer's ./<dept>.usda sublayers
+            # resolve against it (to each department's latest version)
+            self.launcher.services.open_in_usdview(a.file_path)
 
     def go_to_asset(self, assets) -> None:
         a = assets[0]

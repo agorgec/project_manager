@@ -869,7 +869,7 @@ class ShotPanel(QFrame):
         if action in actions:
             run_publish_action(actions[action], rec, self.services, self)
         elif action is not None and action == unit_view:
-            self.services.open_in_usdview(unit_rec.file)
+            self.services.open_in_usdview(unit_rec.hpr)     # sublayers resolve via hpr:
 
     def show_publishes(self, layer: str | None = None, version: int | None = None) -> None:
         """Switch to the PUBLISHES tab and select a layer (and version)."""

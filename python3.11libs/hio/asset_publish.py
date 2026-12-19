@@ -61,12 +61,14 @@ def asset_context(env: dict | None = None) -> dict | None:
     if not (project and asset_type and name and shot_path.name):
         return None
     task = shot_path.name
+    unit = env.get("ASSET_UNIT") or asset_unit_name(asset_type, name)
     return {
         "type": asset_type,
         "name": name,
-        "unit": env.get("ASSET_UNIT") or asset_unit_name(asset_type, name),
+        "unit": unit,
         "task": task,
         "export_dir": export_dir(project, asset_type, name, task),
+        "layer_dir": department_layer_dir(project, unit, task),
     }
 
 
@@ -75,11 +77,32 @@ def export_dir(project: str | Path, asset_type: str, name: str, task: str) -> Pa
     return Path(project) / "publish" / "assets" / asset_type / name / task / "component"
 
 
-def next_version_dir(folder: Path) -> Path:
-    """The next free vNNN folder in `folder` (v001 when there is none)."""
+def department_layer_dir(project: str | Path, unit: str, task: str) -> Path:
+    """The department layer's version folder, e.g.
+    publish/usd/asset/veh_Cruiser/lookdev.usda/ (lookdev_v001.usda, ...)."""
+    return Path(project) / "publish" / "usd" / ASSET_UNIT_TYPE / unit / f"{task}.usda"
+
+
+def next_layer_version(layer_dir: Path | None) -> int:
+    """The version number the department layer's next publish will get."""
+    if layer_dir is None:
+        return 1
+    pattern = re.compile(rf"^{re.escape(layer_dir.stem)}_v(\d+)\.usd[ac]?$")
+    numbers = [int(m.group(1)) for p in layer_dir.glob("*.usd*")
+               if (m := pattern.match(p.name))]
+    return max(numbers, default=0) + 1
+
+
+def next_version_dir(folder: Path, at_least: int = 1) -> Path:
+    """
+    The next free vNNN folder in `folder` (v001 when there is none), and no
+    lower than `at_least`: exports are numbered like the department layer
+    version they publish (component/v004 -> lookdev v004), whose v001 is the
+    launcher's empty placeholder.
+    """
     numbers = [int(m.group(1)) for p in folder.glob("v*")
                if p.is_dir() and (m := VERSION_RE.match(p.name))]
-    return folder / f"v{max(numbers, default=0) + 1:03d}"
+    return folder / f"v{max(max(numbers, default=0) + 1, at_least):03d}"
 
 
 # --------------------------------------------------------------------------- #
@@ -103,6 +126,11 @@ def on_created(node) -> bool:
             node.parm(script).set(code)
             node.parm(f"l{script}").set("python")
         node.setUserData(USER_DATA_KEY, "1")
+        try:
+            from hio import component_thumbnail
+            component_thumbnail.setup(node)
+        except Exception:
+            logging.exception("Could not set up the thumbnail of %s", node.path())
         node.setComment(f"Publishes to asset/{ctx['unit']} ({ctx['task']})")
         from hio import publish_record
         publish_record._add_comment_parm(node)
@@ -141,7 +169,7 @@ def pre_export(node) -> None:
     ctx = asset_context()
     if ctx is None or not _managed(node):
         return
-    folder = next_version_dir(ctx["export_dir"])
+    folder = next_version_dir(ctx["export_dir"], next_layer_version(ctx.get("layer_dir")))
     path = f"{EXPORT_VAR}/{folder.name}/{ctx['name']}.usd"
     node.parm("lopoutput").set(path)
     node.setUserData("projlauncher_export", str(folder / f"{ctx['name']}.usd"))
@@ -160,6 +188,11 @@ def post_export(node) -> str | None:
     if not exported or not Path(exported).is_file():
         logging.warning("Component export not found, nothing published: %s", exported)
         return None
+    try:
+        from hio import component_thumbnail
+        component_thumbnail.render(node, Path(exported).parent)
+    except Exception:
+        logging.exception("Could not render the thumbnail of %s", node.path())
     hip = None
     try:
         import hou
@@ -189,7 +222,7 @@ def _write_record(hpr_path: str, node, exported) -> None:
         try:
             from hio import asset_library
             extra.update(asset_library.record_extra(node))
-            snapshot = asset_library.component_thumbnail(node)
+            snapshot = asset_library.component_thumbnail(node, Path(exported).parent)
         except Exception:
             logging.exception("No asset library fields for the record of %s", hpr_path)
         publish_record.write_for(version_file, node, extra=extra, snapshot_from=snapshot)

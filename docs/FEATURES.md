@@ -92,7 +92,9 @@ tools that write them.
 - **Sequence workflow**: work in a sequence task and publish into its shots
   with multi-shot.
 - **Component Output** (asset tasks) exports to
-  `publish/assets/<type>/<name>/<task>/component/vNNN/`.
+  `publish/assets/<type>/<name>/<task>/component/vNNN/`, numbered like the
+  department layer version it publishes (`component/v004` is `lookdev v004`;
+  the layer's v001 is the launcher's empty placeholder, so exports start at v002).
 - **Publish records**: every publish writes `.records/<layer>_vNNN.json`
   (user, task, hip, comment, Houdini version, node) and a viewport
   **snapshot** `.records/<layer>_vNNN.png` (one flipbook per publish, copied to
@@ -174,6 +176,16 @@ tools that write them.
   current values. A publish saves them to `.settings.json` and the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
+- **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
+  new Component Output in an asset task has its Thumbnail tab set to Render
+  (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene
+  (camera, lights, backdrop) into its second input; on export the asset is
+  rendered with husk through Second Input > Camera (or the scene's first
+  camera when empty) to `component/vNNN/thumbnail.png`, which becomes the
+  publish snapshot and the library thumbnail. With no second input or no
+  camera, the viewport snapshot is used as before. Component Output's own
+  Generate Thumbnail button is not used: in Render mode it only renders the
+  camera `/__HoudiniThumbnailCamera__`.
 - **Browser** (`assetlib/browser.py`), one widget for Houdini (PySide6) and
   the launcher (PyQt6; `assetlib/qt.py` picks the binding): categories with
   counts, asset cards (snapshot, status, latest version, departments, age),
@@ -181,7 +193,9 @@ tools that write them.
   (category, name, newest publish, status), thumbnail size slider (F5
   rescans, Ctrl+F searches), details with tags, each department's latest
   version, the `hpr:` path, and **Edit details** (tags, description, status).
-  **Sync catalogs** rebuilds the `.db` files. Assets drag out as their `hpr:` paths.
+  **Sync catalogs** rebuilds the `.db` files. Assets drag out as their `hpr:` paths;
+  dropped on a Houdini viewport or network editor (from the panel or the launcher)
+  they become Asset Reference LOPs (`scripts/externaldragdrop.py`, `hio/library_drop.py`).
 - **Asset Library panel** (Houdini: New Pane Tab > Asset Library). Actions:
   **Add to Paint Instances** (double click; prototypes of the selected Paint
   Instances LOP, or a new one after the selected LOP; Houdini 22 has no

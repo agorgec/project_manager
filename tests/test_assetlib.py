@@ -229,3 +229,15 @@ def test_unit_layer_and_published_at(tmp_path):
     assert truck.unit_layer(job) == Path(job) / "publish/usd/asset/veh_truck/asset.usda"
     assert truck.published_at == truck.latest.time
     assert library.asset(job, "prop", "lamp").published_at == ""
+
+
+def test_has_unit_layer_reads_the_version_folder(tmp_path):
+    # HPR unit layers are folders of versions (asset.usda/asset_v001.usda)
+    job = make_sample_job(tmp_path)
+    truck = library.asset(job, "vehicle", "truck")
+    assert truck.unit_layer(job).is_dir()
+    assert truck.has_unit_layer(job)
+    assert truck.file_path == "hpr:asset/veh_truck/asset.usda"
+    for f in truck.unit_layer(job).iterdir():
+        f.unlink()
+    assert not truck.has_unit_layer(job)

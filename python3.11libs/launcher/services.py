@@ -291,11 +291,15 @@ class Services:
 
     def open_in_usdview(self, usd_file) -> bool:
         """
-        Open a published USD file in Houdini's usdview (new tmux window, with
-        houdini_env and the job's Shot Builder project so hpr: paths resolve).
+        Open a published USD file, or an hpr: path, in Houdini's usdview (new
+        tmux window, with houdini_env and the job's Shot Builder project so
+        hpr: paths resolve). Unit layers (asset.usda, shot.usda...) must be
+        opened by their hpr: path: their sublayers (./lookdev.usda...) only
+        resolve against it, not against the version file on disk.
         """
-        usd_file = Path(usd_file)
-        if not usd_file.is_file():
+        is_hpr = str(usd_file).startswith("hpr:")
+        usd_file = str(usd_file) if is_hpr else Path(usd_file)
+        if not is_hpr and not usd_file.is_file():
             QMessageBox.warning(self.launcher, "Cannot open in usdview",
                                 f"File not found:\n{usd_file}")
             return False
@@ -304,7 +308,8 @@ class Services:
                                 "tmux was not found on PATH.")
             return False
         project_path = str(self.launcher.proj_control.job_path)
-        cmd = ["tmux", "new-window", "-n", f"usdview-{usd_file.stem}",
+        name = Path(usd_file.split(":", 1)[1]).parent.name if is_hpr else usd_file.stem
+        cmd = ["tmux", "new-window", "-n", f"usdview-{name}",
                "-e", f"PROJECT_PATH={project_path}",
                "-e", f"HOUDINI_SHOTBUILDER_PROJECT_PATH={project_path}/publish/usd/project.json",
                "-e", f"USD_TO_OPEN={usd_file}",
@@ -320,7 +325,7 @@ class Services:
             QMessageBox.warning(self.launcher, "Cannot open in usdview",
                                 result.stderr.strip() or "tmux new-window failed.")
             return False
-        logging.info("Opened %s in usdview", usd_file.name)
+        logging.info("Opened %s in usdview", usd_file if is_hpr else usd_file.name)
         return True
 
     # ---------------------- File Manager ---------------------- #
