@@ -325,7 +325,7 @@ class Services:
             QMessageBox.warning(self.launcher, "Cannot open in usdview",
                                 result.stderr.strip() or "tmux new-window failed.")
             return False
-        logging.info("Opened %s in usdview", usd_file.name)
+        logging.info("Opened %s in usdview", usd_file if is_hpr else usd_file.name)
         return True
 
     # ---------------------- File Manager ---------------------- #
