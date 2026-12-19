@@ -7,6 +7,7 @@ environment, and track USD publishes.
 - `python3.11libs/launcher`: the launcher (PyQt6), started with `python3.11libs/main.py`
 - `python3.11libs/hio`: HIO save/load panel and Houdini-side tools (Shot Builder sync, publish records, thumbnails)
 - `python3.11libs/utils`: job settings, Shot Builder config, publish store
+- `otls`: HDAs (Lookdev Rig: camera-locked Macbeth chart, grey, chrome and glass balls)
 - `scripts/lop`: OnCreated scripts for Shot Output / Component Output
 - `ui`: Qt Designer files, theme, icons and fonts
 

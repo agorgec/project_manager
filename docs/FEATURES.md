@@ -203,9 +203,37 @@ tools that write them.
   `info <job> prop/chair --status approved`, `category <job> furniture`,
   `sample <folder>` (a fake job to try it on).
 
+## Lookdev Rig (LOP HDA)
+
+- **Lookdev Rig** (`pipe::lookdev_rig::1.0`, Tab menu > Pipeline, in
+  `otls/pipe_lookdev_rig.hda`): a Macbeth chart, an 18% grey ball, a chrome
+  ball and a glass ball locked to the camera. Put it after the camera (e.g.
+  after Component Output in an asset lookdev scene, before Karma).
+- Authored as children of the camera prim (`<camera>/lookdev_rig`), so it
+  follows the camera's animation in the viewport and in husk with no baked
+  transforms. **Camera** picks the camera (menu of the input's cameras; empty
+  uses the first one).
+- Sized from the frame: **Ball Size** is the ball diameter as a fraction of
+  the frame height, so the row looks the same with any lens. **Corner**
+  (bottom right/left, top right/left, bottom center), **Margin**, **Spacing**
+  and **Chart Height** place it; an animated focal length or aperture is
+  followed with time samples. **Distance** (meters, uses the stage's
+  meters per unit) is pushed past the camera's near clipping plane when needed.
+- MaterialX Standard Surface materials (Karma CPU/XPU): ColorChecker Classic
+  patches in linear Rec.709, grey diffuse (**Grey Albedo**, 0.18), mirror
+  chrome, clear glass (**Glass IOR**, 1.5). Each item can be turned off; the
+  rig casts no shadows on the scene unless **Cast Shadows** is on.
+- The logic is in `hio/lookdev_rig.py`; the .hda is one Python LOP calling it.
+  Rebuild the .hda after changing its parameters with
+  `hython -c "from hio import lookdev_rig_hda; lookdev_rig_hda.create()"`.
+
 ## Known limits
 
 - Shot Builder is beta in Houdini 22; layouts and APIs may change.
+- Lookdev Rig places items from the camera's apertures; a render resolution
+  with another aspect than the camera's is cropped by Karma, which can push
+  items near the edge out of frame (raise Margin).
+- Lookdev Rig can't add children to a camera inside an instance.
 - Version numbers of department layers start at v002 (v001 is the starter).
 - Multi-shot publishes take one snapshot and copy it to every shot.
 - Sequence units have no fx/anim/cfx layers and no frame range of their own.
@@ -217,4 +245,5 @@ tools that write them.
 `tests/` (pytest): settings and folder safety (`test_projcontrol.py`), Shot
 Builder config and units (`test_usdproject.py`), HIO frame range
 (`test_hio_range.py`), asset library (`test_assetlib.py`, `test_library_ui.py`; the widget
-tests need PySide6 and run offscreen).
+tests need PySide6 and run offscreen), Lookdev Rig (`test_lookdev_rig.py`,
+needs `pxr`, e.g. `pip install usd-core`).
