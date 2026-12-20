@@ -1,12 +1,11 @@
 """Tests for publishing several assets from one scene (no Houdini needed):
 Publish Target values, per-node targets with the task fallback, Publish All
-checks and thumbnail framing maths.
+checks.
 
 Run with:  python -m pytest tests
 """
 
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -17,7 +16,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python3.11libs"))
 from assetlib.sample import make_sample_job  # noqa: E402
 from hio import asset_publish as ap  # noqa: E402
 from hio import asset_target as at  # noqa: E402
-from hio import component_thumbnail as ct  # noqa: E402
 from hio import publish_all as pa  # noqa: E402
 
 
@@ -255,45 +253,3 @@ def test_report():
                       (_row("prop_lamp", "model"), None, "export failed")])
     assert text.splitlines() == ["OK    prop/chair lookdev  v004",
                                  "FAIL  prop/lamp model: export failed"]
-
-
-# -------------------------------------------------------------- framing
-def test_fit_distance():
-    # 90 degree lens on a square image: the sphere touches the frame at r / sin(45)
-    assert ct.fit_distance(1.0, 90.0, (512, 512), margin=1.0) == pytest.approx(math.sqrt(2))
-    # twice the size, twice the distance
-    assert ct.fit_distance(2.0, 40.0) == pytest.approx(2 * ct.fit_distance(1.0, 40.0))
-    # a wide image: the narrower vertical field of view decides
-    assert ct.fit_distance(1.0, 60.0, (1024, 512)) > ct.fit_distance(1.0, 60.0, (512, 512))
-
-
-def test_frame_camera_moves_along_its_view_axis(tmp_path):
-    pytest.importorskip("pxr")  # usd-core; Houdini has it built in
-    from pxr import Gf, Usd, UsdGeom
-    path = str(tmp_path / "scene.usda")
-    stage = Usd.Stage.CreateNew(path)
-    UsdGeom.Xform.Define(stage, "/crate")
-    cube = UsdGeom.Cube.Define(stage, "/crate/geo")
-    cube.GetSizeAttr().Set(10.0)
-    UsdGeom.Xformable(cube).AddTranslateOp().Set(Gf.Vec3d(50, 0, 0))
-    rig = UsdGeom.Xform.Define(stage, "/cameras")
-    UsdGeom.Xformable(rig).AddTranslateOp().Set(Gf.Vec3d(0, 5, 0))
-    cam = UsdGeom.Camera.Define(stage, "/cameras/cam")
-    UsdGeom.Xformable(cam).AddTranslateOp().Set(Gf.Vec3d(0, 0, 3))
-    UsdGeom.Xformable(cam).AddRotateYOp().Set(30.0)
-    stage.GetRootLayer().Save()
-
-    assert ct.frame_camera(path, "/cameras/cam", "/crate", 1001, (512, 512))
-
-    framed = Usd.Stage.Open(path)
-    cam = UsdGeom.Camera(framed.GetPrimAtPath("/cameras/cam"))
-    t = Usd.TimeCode(1001)
-    world = UsdGeom.Xformable(cam.GetPrim()).ComputeLocalToWorldTransform(t)
-    to_asset = Gf.Vec3d(50, 0, 0) - world.ExtractTranslation()
-    forward = world.TransformDir(Gf.Vec3d(0, 0, -1)).GetNormalized()
-    fov = cam.GetCamera(t).GetFieldOfView(Gf.Camera.FOVHorizontal)
-    assert Gf.Dot(to_asset.GetNormalized(), forward) == pytest.approx(1.0)   # aimed at it
-    assert to_asset.GetLength() == pytest.approx(ct.fit_distance(math.sqrt(3) * 5, fov))
-    rotation = Gf.Rotation(world.ExtractRotationQuat()).Decompose(
-        Gf.Vec3d.XAxis(), Gf.Vec3d.YAxis(), Gf.Vec3d.ZAxis())
-    assert rotation[1] == pytest.approx(30.0)                                 # angle kept

@@ -13,8 +13,6 @@ the node publishes to, so one scene can publish several assets.
                         which creates one the way the launcher does
                         (folders, settings, Shot Builder unit)
     Department          model, lookdev, rig, ... (templates/asset_template.json)
-    Frame Asset in      move the second input's camera to fit this asset
-    Thumbnail Camera    before the thumbnail render (hio.component_thumbnail)
 
 In an asset task a new Component Output starts on the task's asset and
 department, so one-asset scenes work as before. In any other launcher task
@@ -34,7 +32,7 @@ TARGET_PARM = "projlauncher_target"
 DEPARTMENT_PARM = "projlauncher_department"
 CATEGORY_PARM = "projlauncher_target_category"
 ROOT_TOKEN = "__rootprim__"
-FRAME_PARM = "projlauncher_frame_thumbnail"
+STALE_PARMS = ("projlauncher_frame_thumbnail",)  # removed fields, dropped on apply
 NEW_TOKEN = "__new__"
 DEFAULT_DEPARTMENTS = ["model", "lookdev", "rig", "fx", "cfx"]
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
@@ -244,10 +242,6 @@ def add_parms(node, task_ctx: dict | None) -> None:
             script_callback=CHANGED_SCRIPT,
             script_callback_language=hou.scriptLanguage.Python,
             help="The asset department layer the publish adds a version to."),
-        hou.ToggleParmTemplate(
-            FRAME_PARM, "Frame Asset in Thumbnail Camera", default_value=True,
-            help="Move the second input's camera (keeping its angle and lens) so "
-                 "this asset fills the thumbnail. Off: render the camera as it is."),
     ]
     group = node.parmTemplateGroup()
     anchor = group.find(COMMENT_PARM)
@@ -341,7 +335,22 @@ def location(ctx: dict, folder: str = "latest") -> str:
             f"/component/{folder}/{ctx['name']}.usd")
 
 
+def drop_stale_parms(node) -> None:
+    """Remove fields of earlier versions (Frame Asset in Thumbnail Camera:
+    the lookdev scene frames the asset itself)."""
+    group = node.parmTemplateGroup()
+    stale = [name for name in STALE_PARMS if group.find(name) is not None]
+    for name in stale:
+        group.remove(name)
+    if stale:
+        node.setParmTemplateGroup(group)
+
+
 def apply_target(node) -> None:
+    try:
+        drop_stale_parms(node)
+    except Exception:
+        logging.debug("Could not drop old fields of %s", node.path(), exc_info=True)
     if is_root_mode(node):
         _apply_root_target(node)
         return

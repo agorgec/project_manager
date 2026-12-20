@@ -194,10 +194,6 @@ tools that write them.
   Builder. A missing asset (folders, settings, catalog, Shot Builder unit) is
   created at publish time, without dialogs. The Root Prim is left as the
   artist set it; a name that isn't a valid asset name fails the export.
-- **Frame Asset in Thumbnail Camera** (on by default): before the thumbnail
-  render the second input's camera is moved along its own view axis so the
-  asset fills the image, keeping its angle and lens, so one lookdev camera
-  serves assets of any size. Only the render's copy of the scene changes.
 - **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
   new Component Output in an asset task has its Thumbnail tab set to Render
   (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene

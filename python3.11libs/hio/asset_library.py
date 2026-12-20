@@ -118,7 +118,7 @@ def add_parms(node, ctx: dict) -> None:
     ]
     group = node.parmTemplateGroup()
     # after the Publish Target fields (hio.asset_target), else the comment
-    anchor = group.find("projlauncher_frame_thumbnail") or group.find(COMMENT_PARM)
+    anchor = group.find("projlauncher_department") or group.find(COMMENT_PARM)
     for template in templates:
         if anchor is not None:
             group.insertAfter(anchor, template)
