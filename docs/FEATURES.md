@@ -187,20 +187,6 @@ tools that write them.
   `hio/publish_all.py`) lists the scene's publishing outputs with their target
   and next version, refuses two outputs on the same asset department, saves
   them in turn and reports the versions.
-- **Split into assets with PDG** (`hio/pdg_publish.py`): one Component Builder
-  publishes one asset per value of a geometry attribute (`name` by default).
-  **Set Up PDG Split** (Project Launcher shelf, with the Component Output
-  selected) puts a Blast before each Component Geometry output that keeps the
-  piece named by the `PL_PIECE` context option (everything when it is unset,
-  so the scene looks the same; set it by hand to preview one piece), adds
-  Asset Name Attribute, Category Attribute and Default Category fields, and
-  builds `/tasks/<output>_split`. Cooking it generates one work item per piece,
-  creating missing launcher assets without dialogs, then publishes each piece
-  out of process from the saved .hip as `category/<last path part of the
-  value>`, in the output's Department, each with its own component version,
-  thumbnail and department layer version. Piece values with spaces, pieces
-  without a category and two pieces that make the same asset are refused
-  before anything is created.
 - **Frame Asset in Thumbnail Camera** (on by default): before the thumbnail
   render the second input's camera is moved along its own view axis so the
   asset fills the image, keeping its angle and lens, so one lookdev camera
