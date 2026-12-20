@@ -87,7 +87,6 @@ class Node:
 def test_parse_token():
     assert at.parse_token("vehicle/Cruiser") == ("vehicle", "Cruiser")
     assert at.parse_token("") is None
-    assert at.parse_token(at.NEW_TOKEN) is None
     assert at.parse_token(at.ROOT_TOKEN) is None
     assert at.parse_token("vehicle") is None
     assert at.parse_token("a/b/c") is None
@@ -174,11 +173,21 @@ def test_pre_export_skips_nodes_without_a_target(job):
 
 # ------------------------------------------------------- from root prim
 def _root_node(rootprim, category="prop", department="lookdev"):
-    node = Node(at.ROOT_TOKEN, department,
+    node = Node("prop/chair", department,         # Publish Asset is ignored...
                 location="$PROJECT_PATH/publish/assets/prop/root_prim/lookdev/x.usd")
     node.parms["rootprim"].set(rootprim)
     node.parms[at.CATEGORY_PARM] = Parm(node, at.CATEGORY_PARM, category)
+    node.parms[at.MULTI_PARM] = Parm(node, at.MULTI_PARM, 1)   # ...with Custom Multi Asset on
     return node
+
+
+def test_multi_asset_toggle_and_the_earlier_menu_entry():
+    assert at.is_root_mode(_root_node("/chair"))
+    off = _root_node("/chair")
+    off.parms[at.MULTI_PARM].set(0)
+    assert not at.is_root_mode(off)
+    assert at.is_root_mode(Node(at.ROOT_TOKEN, "lookdev"))  # From Root Prim, before the toggle
+    assert at.target_menu() == [] or at.ROOT_TOKEN not in at.target_menu()
 
 
 @pytest.fixture

@@ -4,14 +4,14 @@ asset_target.py  (runs inside Houdini; the value helpers need no hou)
 Publish Target of a Component Output: which launcher asset and department
 the node publishes to, so one scene can publish several assets.
 
-    Publish Asset       menu of the job's assets ("category/name"), plus
-                        "From Root Prim (custom)": the asset is named after
-                        the Root Prim (/chair -> chair) in the Category
-                        field, so a PDG network can drive both with work
-                        item attributes (`@name`); a missing asset is made
-                        at publish time, without dialogs. And "New asset..."
-                        which creates one the way the launcher does
-                        (folders, settings, Shot Builder unit)
+    Custom Multi Asset  toggle: the asset is named after the Root Prim
+                        (/chair -> chair) in the Category field, so a PDG
+                        network can drive both with work item attributes
+                        (`@name`) and one scene publishes many assets; a
+                        missing asset is made at publish time, without
+                        dialogs
+    Publish Asset       (toggle off) menu of the job's assets ("category/name")
+    Category            (toggle on) the Root Prim asset's category
     Department          model, lookdev, rig, ... (templates/asset_template.json)
 
 In an asset task a new Component Output starts on the task's asset and
@@ -31,9 +31,9 @@ from pathlib import Path
 TARGET_PARM = "projlauncher_target"
 DEPARTMENT_PARM = "projlauncher_department"
 CATEGORY_PARM = "projlauncher_target_category"
-ROOT_TOKEN = "__rootprim__"
+MULTI_PARM = "projlauncher_multi_asset"
+ROOT_TOKEN = "__rootprim__"      # Publish Asset value of an earlier version: multi asset
 STALE_PARMS = ("projlauncher_frame_thumbnail",)  # removed fields, dropped on apply
-NEW_TOKEN = "__new__"
 DEFAULT_DEPARTMENTS = ["model", "lookdev", "rig", "fx", "cfx"]
 TEMPLATES = Path(__file__).resolve().parents[2] / "templates"
 
@@ -57,7 +57,7 @@ def token(category: str, name: str) -> str:
 def parse_token(value: str) -> tuple[str, str] | None:
     """("vehicle", "Cruiser") from "vehicle/Cruiser"; None when unset."""
     value = (value or "").strip()
-    if not value or value in (NEW_TOKEN, ROOT_TOKEN) or value.count("/") != 1:
+    if not value or value == ROOT_TOKEN or value.count("/") != 1:
         return None
     category, name = value.split("/")
     return (category, name) if category and name else None
@@ -166,7 +166,7 @@ def target_menu() -> list[str]:
     items = []
     for value, label in asset_choices(job) if job else []:
         items += [value, label]
-    return items + [ROOT_TOKEN, "From Root Prim (custom)", NEW_TOKEN, "New asset..."]
+    return items
 
 
 def department_menu() -> list[str]:
@@ -193,7 +193,13 @@ def node_target(node) -> dict | None:
 
 
 def is_root_mode(node) -> bool:
-    parm = node.parm(TARGET_PARM) if node is not None else None
+    """Custom Multi Asset on (or the earlier From Root Prim menu entry)."""
+    if node is None:
+        return False
+    multi = node.parm(MULTI_PARM)
+    if multi is not None and multi.eval():
+        return True
+    parm = node.parm(TARGET_PARM)
     return parm is not None and parm.evalAsString() == ROOT_TOKEN
 
 
@@ -205,7 +211,7 @@ def _category(node) -> str:
 def root_target_problem(node) -> str | None:
     """Why a From Root Prim node can't publish now, or None."""
     if node.parm(CATEGORY_PARM) is None:
-        return "No Category field: pick From Root Prim again in Publish Asset."
+        return "No Category field: turn Custom Multi Asset off and on again."
     return root_problem(node.evalParm("rootprim"), _category(node))
 
 
@@ -224,6 +230,7 @@ def add_parms(node, task_ctx: dict | None) -> None:
     default_dept = task_ctx["task"] if task_ctx and task_ctx["task"] in depts else \
         ("lookdev" if "lookdev" in depts else depts[0])
     templates = [
+        _multi_template(),
         hou.StringParmTemplate(
             TARGET_PARM, "Publish Asset", 1, default_value=(default_target,),
             item_generator_script=TARGET_MENU_SCRIPT,
@@ -231,8 +238,8 @@ def add_parms(node, task_ctx: dict | None) -> None:
             menu_type=hou.menuType.Normal,
             script_callback=CHANGED_SCRIPT,
             script_callback_language=hou.scriptLanguage.Python,
-            help="The launcher asset this Component Output publishes to. "
-                 "New asset... creates one."),
+            disable_when=f"{{ {MULTI_PARM} == 1 }}",
+            help="The launcher asset this Component Output publishes to."),
         _category_template(task_ctx["type"] if task_ctx else "prop"),
         hou.StringParmTemplate(
             DEPARTMENT_PARM, "Department", 1, default_value=(default_dept,),
@@ -254,78 +261,69 @@ def add_parms(node, task_ctx: dict | None) -> None:
     node.setParmTemplateGroup(group)
 
 
+def _multi_template():
+    import hou
+    return hou.ToggleParmTemplate(
+        MULTI_PARM, "Custom Multi Asset", default_value=False,
+        script_callback=CHANGED_SCRIPT,
+        script_callback_language=hou.scriptLanguage.Python,
+        help="Name the asset after the Root Prim (/chair publishes chair) in the "
+             "Category below, instead of Publish Asset. Drive both with PDG work "
+             "item attributes to publish many assets from one scene. A missing "
+             "asset is created at publish time.")
+
+
 def _category_template(default: str):
     import hou
     return hou.StringParmTemplate(
         CATEGORY_PARM, "Category", 1, default_value=(default,),
-        conditionals={hou.parmCondType.HideWhen: f'{{ {TARGET_PARM} != "{ROOT_TOKEN}" }}'},
-        help="From Root Prim: the asset's category. Like the Root Prim it can "
-             "use PDG work item attributes, e.g. `@category`.")
+        conditionals={hou.parmCondType.HideWhen: f"{{ {MULTI_PARM} == 0 }}"},
+        help="Custom Multi Asset: the asset's category. Like the Root Prim it "
+             "can use PDG work item attributes, e.g. `@category`.")
 
 
-def ensure_category_parm(node) -> None:
-    """Add the Category field to nodes made before it existed."""
-    if node.parm(CATEGORY_PARM) is not None or node.parm(TARGET_PARM) is None:
+def ensure_multi_parms(node) -> None:
+    """Add Custom Multi Asset and Category to nodes made before them; an
+    earlier From Root Prim pick turns the toggle on."""
+    if node.parm(TARGET_PARM) is None:
         return
     group = node.parmTemplateGroup()
-    task_ctx = None
-    try:
-        from hio import asset_publish
-        task_ctx = asset_publish.asset_context()
-    except Exception:
-        pass
-    group.insertAfter(group.find(TARGET_PARM),
-                      _category_template(task_ctx["type"] if task_ctx else "prop"))
-    node.setParmTemplateGroup(group)
+    changed = False
+    if group.find(CATEGORY_PARM) is None:
+        task_ctx = None
+        try:
+            from hio import asset_publish
+            task_ctx = asset_publish.asset_context()
+        except Exception:
+            pass
+        group.insertAfter(group.find(TARGET_PARM),
+                          _category_template(task_ctx["type"] if task_ctx else "prop"))
+        changed = True
+    else:
+        category = group.find(CATEGORY_PARM)
+        if MULTI_PARM not in str(category.conditionals()):
+            group.replace(CATEGORY_PARM, _category_template(category.defaultValue()[0]))
+            changed = True
+    if group.find(MULTI_PARM) is None:
+        group.insertBefore(group.find(TARGET_PARM), _multi_template())
+        target = group.find(TARGET_PARM)
+        target.setDisableWhen(f"{{ {MULTI_PARM} == 1 }}")
+        target.setHelp("The launcher asset this Component Output publishes to.")
+        group.replace(TARGET_PARM, target)
+        changed = True
+    if changed:
+        node.setParmTemplateGroup(group)
+    if node.parm(TARGET_PARM).evalAsString() == ROOT_TOKEN:
+        node.parm(TARGET_PARM).set("")
+        node.parm(MULTI_PARM).set(True)
 
 
 def on_target_changed(node) -> None:
-    """Callback of the target fields: create a new asset if asked, then point
-    the node (root prim, Location, comment, library fields) at the target."""
-    import hou
-    job = job_path()
-    parm = node.parm(TARGET_PARM)
-    if parm is None or not job:
+    """Callback of the target fields: point the node (root prim, Location,
+    comment, library fields) at the target."""
+    if node.parm(TARGET_PARM) is None or not job_path():
         return
-    if parm.evalAsString() == NEW_TOKEN:
-        made = new_asset_dialog(job)
-        parm.set(token(*made) if made else "")
-    elif parm.evalAsString() == ROOT_TOKEN:
-        ensure_category_parm(node)
     apply_target(node)
-
-
-def new_asset_dialog(job) -> tuple[str, str] | None:
-    """Ask for a category and name and create the asset. None if cancelled."""
-    import hou
-    from assetlib import library
-    categories = library.categories(job)
-    while True:
-        button, (category, name) = hou.ui.readMultiInput(
-            "New asset\n\nCategories: " + (", ".join(categories) or "none yet"),
-            ("Category", "Name"), buttons=("Create", "Cancel"),
-            default_choice=0, close_choice=1, title="New asset",
-            initial_contents=(categories[0] if categories else "", ""))
-        if button != 0:
-            return None
-        category, name = category.strip().lower(), name.strip()
-        try:
-            create_asset(job, category, name)
-        except FileExistsError:
-            hou.ui.displayMessage(f"{category}/{name} already exists: picked it.",
-                                  severity=hou.severityType.Message)
-            return category, name
-        except Exception as e:
-            hou.ui.displayMessage(f"Could not create {category}/{name}:\n{e}",
-                                  severity=hou.severityType.Error)
-            continue
-        try:
-            from hio import shotbuilder_sync
-            shotbuilder_sync.sync(job, set_context=False)
-        except Exception:
-            logging.exception("Shot Builder unit for %s/%s not created", category, name)
-        logging.info("Created asset %s/%s from Houdini", category, name)
-        return category, name
 
 
 def location(ctx: dict, folder: str = "latest") -> str:
@@ -349,6 +347,7 @@ def drop_stale_parms(node) -> None:
 def apply_target(node) -> None:
     try:
         drop_stale_parms(node)
+        ensure_multi_parms(node)
     except Exception:
         logging.debug("Could not drop old fields of %s", node.path(), exc_info=True)
     if is_root_mode(node):

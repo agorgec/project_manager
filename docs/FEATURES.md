@@ -177,9 +177,7 @@ tools that write them.
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
 - **Several assets from one scene**: every Component Output in a launcher task
-  has Publish Asset (the job's assets, plus **New asset…**, which creates one
-  like the launcher: folders, settings, catalog and Shot Builder unit) and
-  Department fields (`hio/asset_target.py`). In an asset task they start on the
+  has Publish Asset (the job's assets) and Department fields (`hio/asset_target.py`). In an asset task they start on the
   task's asset and department; elsewhere they start empty and the node
   publishes nothing until an asset is picked. Each output exports, versions and
   publishes to its own asset. Component Outputs made before keep publishing to
@@ -187,8 +185,8 @@ tools that write them.
   `hio/publish_all.py`) lists the scene's publishing outputs with their target
   and next version, refuses two outputs on the same asset department, saves
   them in turn and reports the versions.
-- **From Root Prim (custom)** in Publish Asset: the asset is named after the
-  Root Prim (`/chair` -> `chair`) in the Category field shown with it, so a PDG
+- **Custom Multi Asset** (toggle above Publish Asset): the asset is named after
+  the Root Prim (`/chair` -> `chair`) in the Category field shown with it, so a PDG
   network can drive both with work item attributes (Root Prim `` /`@name` ``,
   Category `` `@category` ``) and publish many assets from one Component
   Builder. A missing asset (folders, settings, catalog, Shot Builder unit) is
