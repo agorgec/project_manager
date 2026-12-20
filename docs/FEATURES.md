@@ -189,8 +189,12 @@ tools that write them.
   the Root Prim (`/chair` -> `chair`) in the Category field shown with it, so a PDG
   network can drive both with work item attributes (Root Prim `` /`@name` ``,
   Category `` `@category` ``) and publish many assets from one Component
-  Builder. A missing asset (folders, settings, catalog, Shot Builder unit) is
-  created at publish time, without dialogs. The Root Prim is left as the
+  Builder. A missing asset is created at publish time, without dialogs, as
+  **publish only**: it is in the settings (marked `publish_only`), its
+  Library category and its Shot Builder unit, but gets no work folders and
+  the launcher's tree doesn't list it (nor an asset type holding only such
+  assets). Making it later with the launcher's New Asset turns it into a
+  normal launcher asset with its task folders. The Root Prim is left as the
   artist set it; a name that isn't a valid asset name fails the export.
 - **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
   new Component Output in an asset task has its Thumbnail tab set to Render

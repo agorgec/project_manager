@@ -113,13 +113,41 @@ def test_target_paths(job):
         "$PROJECT_PATH/publish/assets/vehicle/truck/lookdev/component/v003/truck.usd"
 
 
-def test_create_asset_like_the_launcher(job):
+def test_create_asset_is_publish_only(job):
     at.create_asset(job, "prop", "crate_a")
     settings = json.loads((job / ".settings.json").read_text())
-    assert settings["assets"]["prop"]["crate_a"]["user_role"] == "asset"
-    assert "prop/crate_a" in dict(at.asset_choices(job))
+    node = settings["assets"]["prop"]["crate_a"]
+    assert node["user_role"] == "asset" and node["publish_only"] is True
+    assert node["resolved_paths"] == [] and not (job / "assets/prop/crate_a").exists()
+    assert "prop/crate_a" in dict(at.asset_choices(job))         # the Library knows it
     with pytest.raises(FileExistsError):
         at.create_asset(job, "prop", "crate_a")
+
+
+def test_publish_only_assets_are_hidden_from_the_launcher_tree(job):
+    from utils.projcontrol import is_publish_only
+    at.create_asset(job, "rock", "boulder")
+    settings = json.loads((job / ".settings.json").read_text())
+    assert is_publish_only(settings["assets"]["rock"]["boulder"])
+    assert is_publish_only(settings["assets"]["rock"])           # only publish-only assets
+    assert not is_publish_only(settings["assets"]["prop"])        # has launcher assets
+    assert not is_publish_only(settings["assets"]["prop"]["chair"])
+    assert not is_publish_only({"user_role": "asset_type"})       # an empty type stays
+
+
+def test_launcher_new_asset_promotes_a_publish_only_asset(job):
+    from utils.domain import Asset, Job
+    from utils.projcontrol import ProjectController
+    at.create_asset(job, "prop", "crate_c")
+    settings = json.loads((job / ".settings.json").read_text())
+    pc = ProjectController(job.parent, Job(job.name, int(settings.get("fps", 24)),
+                                           bool(settings.get("episodic", False))))
+    pc.create_asset(Asset("prop", "crate_c", (1001, 1100)))
+    node = json.loads((job / ".settings.json").read_text())["assets"]["prop"]["crate_c"]
+    assert "publish_only" not in node and node["resolved_paths"]
+    assert (job / "assets/prop/crate_c").is_dir()
+    with pytest.raises(FileExistsError):
+        pc.create_asset(Asset("prop", "crate_c", (1001, 1100)))
 
 
 # ------------------------------------------------------- per-node targets

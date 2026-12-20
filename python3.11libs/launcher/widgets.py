@@ -18,6 +18,7 @@ from PyQt6 import QtWidgets, QtCore, QtGui
 from PyQt6.QtGui import QStandardItem, QStandardItemModel, QIcon, QColor, QFont
 from utils.usdproject import linked_set
 from utils.setman import SettingsManager
+from utils.projcontrol import is_publish_only
 from utils.theme import icon_path, mono_font
 
 
@@ -239,6 +240,8 @@ class TreeSetup:
             if not isinstance(value, dict) or key in ("resolved_paths", "user_role"):
                 continue
             if is_sequence and not value.get("user_role"):
+                continue
+            if is_publish_only(value):
                 continue
 
             name_item = QStandardItem(self.GROUP_LABELS.get(key, key) if depth == 0 else key)

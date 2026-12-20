@@ -139,16 +139,18 @@ def ensure_asset(job, category: str, name: str) -> bool:
     return True
 
 
-def create_asset(job, category: str, name: str) -> None:
-    """Create an asset like the launcher's New Asset (folders and settings);
-    the caller then creates its Shot Builder unit (inside Houdini)."""
+def create_asset(job, category: str, name: str, publish_only: bool = True) -> None:
+    """Register an asset for a multi-asset publish: in settings (so the
+    Library and Shot Builder know it) without work folders, and hidden from
+    the launcher's tree (publish_only). The caller then creates its Shot
+    Builder unit (inside Houdini)."""
     from utils.domain import Asset, Job
     from utils.projcontrol import ProjectController
     job = Path(job)
     settings = json.loads((job / ".settings.json").read_text(encoding="utf-8"))
     pc = ProjectController(job.parent, Job(job.name, int(settings.get("fps", 24)),
                                      bool(settings.get("episodic", False))))
-    pc.create_asset(Asset(category, name, (1001, 1100)))
+    pc.create_asset(Asset(category, name, (1001, 1100)), publish_only=publish_only)
     try:
         # Every asset type is a library category with its own catalog .db
         from assetlib import library
