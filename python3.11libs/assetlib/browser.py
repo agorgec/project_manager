@@ -42,7 +42,8 @@ COUNT_ROLE = Qt.ItemDataRole.UserRole + 2
 MIME_TYPE = "application/x-assetlib-asset"
 ALL = ""                                   # category filter: every category
 TILE_MIN, TILE_MAX, TILE_DEFAULT = 112, 288, 168
-THUMB_ASPECT = 0.75                        # thumbnail height / width in the grid
+THUMB_ASPECT = 1.0                         # thumbnail height / width: square, like the
+                                           # 512x512 Component Output renders
 CARD_TEXT = 54                             # name and sub line under the thumbnail
 CARD_MARGIN = 5
 SORTS = (("category", "Category"), ("name", "Name"), ("newest", "Newest publish"),
@@ -140,23 +141,27 @@ def placeholder_pixmap(width: int, height: int, asset: library.Asset | None = No
     return pix
 
 
-def cover_pixmap(path: Path | None, width: int, height: int) -> QtGui.QPixmap | None:
-    """The image at `path` scaled to fill width x height (centre crop)."""
+def fit_pixmap(path: Path | None, width: int, height: int) -> QtGui.QPixmap | None:
+    """The whole image at `path`, scaled to fit width x height and centred
+    on the thumbnail background (never cropped)."""
     if path is None:
         return None
     pix = QtGui.QPixmap(str(path))
     if pix.isNull():
         return None
-    scaled = pix.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+    scaled = pix.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio,
                         Qt.TransformationMode.SmoothTransformation)
-    x = (scaled.width() - width) // 2
-    y = (scaled.height() - height) // 2
-    return scaled.copy(x, y, width, height)
+    out = QtGui.QPixmap(max(1, width), max(1, height))
+    out.fill(QtGui.QColor(THUMB_BG))
+    p = QtGui.QPainter(out)
+    p.drawPixmap((width - scaled.width()) // 2, (height - scaled.height()) // 2, scaled)
+    p.end()
+    return out
 
 
 def thumbnail_pixmap(asset: library.Asset, width: int, height: int | None = None) -> QtGui.QPixmap:
     height = width if height is None else height
-    return cover_pixmap(asset.thumbnail, width, height) or placeholder_pixmap(width, height, asset)
+    return fit_pixmap(asset.thumbnail, width, height) or placeholder_pixmap(width, height, asset)
 
 
 def ago(iso_time: str) -> str:
