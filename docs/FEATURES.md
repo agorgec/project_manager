@@ -204,6 +204,9 @@ tools that write them.
   camera, the viewport snapshot is used as before. Component Output's own
   Generate Thumbnail button is not used: in Render mode it only renders the
   camera `/__HoudiniThumbnailCamera__`.
+  With Arnold as the render delegate and no Arnold licence, the thumbnail
+  renders with a watermark instead of aborting (abort_on_license_fail is
+  turned off for the thumbnail render only).
 - **Browser** (`assetlib/browser.py`), one widget for Houdini (PySide6) and
   the launcher (PyQt6; `assetlib/qt.py` picks the binding): categories with
   counts, asset cards (snapshot, status, latest version, departments, age),

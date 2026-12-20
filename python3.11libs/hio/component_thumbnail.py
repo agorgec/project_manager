@@ -17,6 +17,11 @@ first camera of that scene when the field is empty. It is written as
 thumbnail.png next to the exported component, and becomes the publish
 record's snapshot and the asset library's thumbnail.
 
+With Arnold (HdArnoldRendererPlugin) the render goes through a small
+render settings layer over the scene that turns off Arnold's
+abort_on_license_fail: husk renders are batch renders, which Arnold aborts
+without a licence; with this they render with a watermark instead.
+
 Component Output's own Generate Thumbnail button cannot be used for this:
 its Render mode always renders the camera /__HoudiniThumbnailCamera__ and
 ignores Second Input > Camera. With no second input (or no camera in it)
@@ -39,6 +44,7 @@ TIME_LIMIT = 300                      # seconds; a stuck render must not hang a 
 MODE_RENDER = 2                       # thumbnailmode menu: Existing Image, GL, Render, Viewport
 SOURCE_SECOND_INPUT = 1               # thumbnailscenesource menu: Automatic, Second Input
 HOUDINI_CAMERA = "/__HoudiniThumbnailCamera__"
+SETTINGS_PRIM = "/Render/projlauncher_thumbnail"   # Arnold override layer
 
 
 # --------------------------------------------------------------------------- #
@@ -56,14 +62,50 @@ def pick_camera(wanted: str, cameras: list[str]) -> str | None:
 
 def husk_command(husk: str, scene: str | Path, output: str | Path, camera: str,
                  res: tuple[int, int] = RES, renderer: str = RENDERER,
-                 frame: float | None = None) -> list[str]:
+                 frame: float | None = None, settings: str | None = None) -> list[str]:
     cmd = [str(husk), "--renderer", renderer or RENDERER,
            "--res", str(int(res[0])), str(int(res[1])),
            "--camera", camera, "--timelimit", str(TIME_LIMIT),
            "--output", str(output), "--make-output-path"]
     if frame is not None:
         cmd += ["--frame", f"{frame:g}", "--frame-count", "1"]
+    if settings:
+        cmd += ["--settings", settings]
     return cmd + [str(scene)]
+
+
+def is_arnold(renderer: str) -> bool:
+    return "arnold" in (renderer or "").lower()
+
+
+def arnold_layer(scene: str | Path, layer: str | Path, output: str | Path,
+                 camera: str, res: tuple[int, int] = RES) -> str:
+    """
+    Write `layer`: `scene` as a sublayer plus render settings (camera,
+    resolution, one beauty product to `output`) with Arnold's
+    abort_on_license_fail off, so an unlicensed Arnold renders with a
+    watermark instead of aborting. Returns the settings prim path.
+    """
+    from pxr import Gf, Sdf, Usd, UsdRender
+    stage = Usd.Stage.CreateNew(str(layer))
+    stage.GetRootLayer().subLayerPaths.append(str(scene))
+    settings = UsdRender.Settings.Define(stage, SETTINGS_PRIM)
+    settings.CreateCameraRel().SetTargets([camera])
+    settings.CreateResolutionAttr().Set(Gf.Vec2i(int(res[0]), int(res[1])))
+    settings.GetPrim().CreateAttribute(
+        "arnold:global:abort_on_license_fail", Sdf.ValueTypeNames.Bool).Set(False)
+    beauty = UsdRender.Var.Define(stage, f"{SETTINGS_PRIM}/beauty")
+    beauty.CreateSourceNameAttr().Set("color")
+    beauty.CreateSourceTypeAttr().Set(UsdRender.Tokens.raw)
+    beauty.CreateDataTypeAttr().Set("color4f")
+    beauty.GetPrim().CreateAttribute(          # husk needs the image plane name
+        "driver:parameters:aov:name", Sdf.ValueTypeNames.String).Set("C")
+    product = UsdRender.Product.Define(stage, f"{SETTINGS_PRIM}/image")
+    product.CreateProductNameAttr().Set(str(output))
+    product.CreateOrderedVarsRel().SetTargets([beauty.GetPath()])
+    settings.CreateProductsRel().SetTargets([product.GetPath()])
+    stage.GetRootLayer().Save()
+    return SETTINGS_PRIM
 
 
 # --------------------------------------------------------------------------- #
@@ -125,9 +167,13 @@ def render(node, folder: str | Path) -> Path | None:
     with tempfile.TemporaryDirectory(prefix="component_thumbnail_") as tmp:
         scene = Path(tmp) / "thumbnail_scene.usdc"
         stage.Flatten().Export(str(scene))
-        cmd = husk_command(husk, scene, output, camera,
-                           res=node.evalParmTuple("res"),
-                           renderer=node.evalParm("renderer"), frame=hou.frame())
+        res, renderer, settings = node.evalParmTuple("res"), node.evalParm("renderer"), None
+        if is_arnold(renderer):
+            layer = Path(tmp) / "thumbnail_arnold.usda"
+            settings = arnold_layer(scene, layer, output, camera, res)
+            scene = layer
+        cmd = husk_command(husk, scene, output, camera, res=res, renderer=renderer,
+                           frame=hou.frame(), settings=settings)
         logging.info("Rendering the asset thumbnail: %s", " ".join(cmd))
         try:
             done = subprocess.run(cmd, capture_output=True, text=True,
