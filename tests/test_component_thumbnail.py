@@ -6,6 +6,8 @@ Run with:  python -m pytest tests
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python3.11libs"))
 
 from hio import component_thumbnail as ct  # noqa: E402
@@ -38,3 +40,36 @@ def test_husk_command():
     assert cmd[cmd.index("--output") + 1] == "/pub/v003/thumbnail.png"
     assert cmd[cmd.index("--frame") + 1] == "1001"
     assert "--frame" not in ct.husk_command("husk", "s", "o", "c")
+
+
+def test_husk_command_with_settings():
+    cmd = ct.husk_command("husk", "s.usda", "o.png", "/cam", settings="/Render/x")
+    assert cmd[cmd.index("--settings") + 1] == "/Render/x" and cmd[-1] == "s.usda"
+    assert "--settings" not in ct.husk_command("husk", "s", "o", "c")
+
+
+def test_is_arnold():
+    assert ct.is_arnold("HdArnoldRendererPlugin")
+    assert not ct.is_arnold("BRAY_HdKarma") and not ct.is_arnold("")
+
+
+def test_arnold_layer_turns_off_the_licence_abort(tmp_path):
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdGeom, UsdRender
+    scene = tmp_path / "scene.usdc"
+    base = Usd.Stage.CreateNew(str(scene))
+    UsdGeom.Camera.Define(base, "/cams/cam")
+    base.GetRootLayer().Save()
+    layer = tmp_path / "arnold.usda"
+    path = ct.arnold_layer(scene, layer, tmp_path / "thumb.png", "/cams/cam", (512, 256))
+    stage = Usd.Stage.Open(str(layer))
+    assert stage.GetPrimAtPath("/cams/cam")                       # the scene is under it
+    settings = UsdRender.Settings(stage.GetPrimAtPath(path))
+    assert settings.GetPrim().GetAttribute("arnold:global:abort_on_license_fail").Get() is False
+    assert [str(t) for t in settings.GetCameraRel().GetTargets()] == ["/cams/cam"]
+    assert tuple(settings.GetResolutionAttr().Get()) == (512, 256)
+    product = UsdRender.Product(stage.GetPrimAtPath(settings.GetProductsRel().GetTargets()[0]))
+    assert product.GetProductNameAttr().Get() == str(tmp_path / "thumb.png")
+    var = stage.GetPrimAtPath(product.GetOrderedVarsRel().GetTargets()[0])
+    assert var.GetAttribute("sourceName").Get() == "color"
+    assert var.GetAttribute("driver:parameters:aov:name").Get() == "C"

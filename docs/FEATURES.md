@@ -176,6 +176,26 @@ tools that write them.
   current values. A publish saves them to `.settings.json` and the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
+- **Several assets from one scene**: every Component Output in a launcher task
+  has Publish Asset (the job's assets) and Department fields (`hio/asset_target.py`). In an asset task they start on the
+  task's asset and department; elsewhere they start empty and the node
+  publishes nothing until an asset is picked. Each output exports, versions and
+  publishes to its own asset. Component Outputs made before keep publishing to
+  their task's asset. **Publish All** (Project Launcher shelf,
+  `hio/publish_all.py`) lists the scene's publishing outputs with their target
+  and next version, refuses two outputs on the same asset department, saves
+  them in turn and reports the versions.
+- **Custom Multi Asset** (toggle above Publish Asset): the asset is named after
+  the Root Prim (`/chair` -> `chair`) in the Category field shown with it, so a PDG
+  network can drive both with work item attributes (Root Prim `` /`@name` ``,
+  Category `` `@category` ``) and publish many assets from one Component
+  Builder. A missing asset is created at publish time, without dialogs, as
+  **publish only**: it is in the settings (marked `publish_only`), its
+  Library category and its Shot Builder unit, but gets no work folders and
+  the launcher's tree doesn't list it (nor an asset type holding only such
+  assets). Making it later with the launcher's New Asset turns it into a
+  normal launcher asset with its task folders. The Root Prim is left as the
+  artist set it; a name that isn't a valid asset name fails the export.
 - **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
   new Component Output in an asset task has its Thumbnail tab set to Render
   (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene
@@ -186,6 +206,9 @@ tools that write them.
   camera, the viewport snapshot is used as before. Component Output's own
   Generate Thumbnail button is not used: in Render mode it only renders the
   camera `/__HoudiniThumbnailCamera__`.
+  With Arnold as the render delegate and no Arnold licence, the thumbnail
+  renders with a watermark instead of aborting (abort_on_license_fail is
+  turned off for the thumbnail render only).
 - **Browser** (`assetlib/browser.py`), one widget for Houdini (PySide6) and
   the launcher (PyQt6; `assetlib/qt.py` picks the binding): categories with
   counts, asset cards (snapshot, status, latest version, departments, age),

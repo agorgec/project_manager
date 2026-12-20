@@ -6,14 +6,20 @@ asset's Shot Builder unit, so sets and shots that reference
 hpr:asset/<unit>/asset.usda pick the new publish up automatically.
 
 How it works:
-  - A Component Output LOP created in an asset task (launched from the
-    launcher: $TASK_LEVEL=asset) is set up by ``on_created``: root prim
-    /<asset name>, Location under $ASSET_EXPORT_DIR, and pre/post-render
-    scripts. Nothing is forced: change the Location to anything outside
-    $ASSET_EXPORT_DIR and the node is left alone.
+  - A Component Output LOP created in a launcher task is set up by
+    ``on_created``: pre/post-render scripts and the Publish Target fields
+    (hio.asset_target: asset, department). In an asset task they start on
+    the task's asset, elsewhere empty, so one scene can publish several
+    assets, each Component Output to its own. Picking a target sets the root
+    prim /<asset name> and a Location under
+    $PROJECT_PATH/publish/assets/<type>/<name>/<department>/component/.
+    Nothing is forced: change the Location to anything outside the job's
+    asset exports and the node is left alone. Component Outputs made before
+    the target fields existed keep publishing to their task's asset
+    ($ASSET_EXPORT_DIR).
   - Saving to disk exports Component Builder's own files (component .usd,
     payload, geo, mtl, variants...) untouched into the next version folder:
-        <job>/publish/assets/<type>/<name>/<task>/component/v001/<name>.usd
+        <job>/publish/assets/<type>/<name>/<department>/component/vNNN/<name>.usd
     Published versions are never overwritten.
   - The asset unit's department layer for the task (e.g. model.usda) then
     gets one new Shot Builder version whose /<name> references that file.
@@ -27,6 +33,7 @@ unchanged, so a set or shot picks one with a Set Variant LOP on the asset.
 from __future__ import annotations
 
 import getpass
+import json
 import logging
 import os
 import re
@@ -38,6 +45,8 @@ from utils.usdproject import ASSET_UNIT_TYPE, asset_unit_name
 PUBLISH_KEY = "projLauncherPublish"          # customLayerData on department layers
 USER_DATA_KEY = "projlauncher_asset_publish"  # node user data: "1" = managed node
 EXPORT_VAR = "$ASSET_EXPORT_DIR"
+TARGET_KEY = "projlauncher_export_target"      # node user data: target of the running export
+LAST_PUBLISH_KEY = "projlauncher_last_publish"  # node user data: hpr: path of its last publish
 VERSION_RE = re.compile(r"^v(\d{3,})$")
 
 
@@ -114,13 +123,17 @@ POST_RENDER = "from hio import asset_publish; asset_publish.post_export(hou.pwd(
 
 
 def on_created(node) -> bool:
-    """Point a new Component Output at the asset task. Returns True if set up."""
-    ctx = asset_context()
-    if ctx is None:
+    """
+    Set up a new Component Output in a launcher task. Returns True if set up.
+
+    It gets the Publish Target fields (hio.asset_target): in an asset task
+    they start on the task's asset and department; in any other task they
+    start empty and the node publishes nothing until an asset is picked.
+    """
+    if not os.environ.get("PROJECT_PATH"):
         return False
+    task_ctx = asset_context()
     try:
-        node.parm("rootprim").set(f"/{ctx['name']}")
-        node.parm("lopoutput").set(f"{EXPORT_VAR}/latest/{ctx['name']}.usd")
         for script, code in (("prerender", PRE_RENDER), ("postrender", POST_RENDER)):
             node.parm(f"t{script}").set(True)
             node.parm(script).set(code)
@@ -131,20 +144,29 @@ def on_created(node) -> bool:
             component_thumbnail.setup(node)
         except Exception:
             logging.exception("Could not set up the thumbnail of %s", node.path())
-        node.setComment(f"Publishes to asset/{ctx['unit']} ({ctx['task']})")
         from hio import publish_record
         publish_record._add_comment_parm(node)
-        try:
-            from hio import asset_library
-            asset_library.add_parms(node, ctx)
-        except Exception:
-            logging.exception("Could not add asset library fields to %s", node.path())
+        from hio import asset_target
+        asset_target.add_parms(node, task_ctx)
+        asset_target.apply_target(node)        # root prim, Location, library fields
     except Exception:
         logging.exception("Could not set up %s for publishing", node.path())
         return False
-    logging.debug("Component Output %s set up for asset/%s %s",
-                  node.path(), ctx["unit"], ctx["task"])
+    logging.debug("Component Output %s set up (target %s)", node.path(),
+                  node.evalParm("projlauncher_target") or "none")
     return True
+
+
+def node_target(node) -> dict | None:
+    """
+    Where a Component Output publishes: its Publish Target fields
+    (hio.asset_target) when it has them, else the asset task's asset
+    (nodes made before the fields existed). None: it publishes nothing.
+    """
+    from hio import asset_target
+    if asset_target.has_target_parms(node):
+        return asset_target.node_target(node)
+    return asset_context()
 
 
 def _component_output(node):
@@ -155,36 +177,78 @@ def _component_output(node):
     return node
 
 
+def _location(node, ctx: dict, folder: str) -> str:
+    """Location of an export folder, in the variable form the node uses:
+    $PROJECT_PATH/... with Publish Target fields, $ASSET_EXPORT_DIR/... for
+    older nodes."""
+    from hio import asset_target
+    if asset_target.has_target_parms(node):
+        return asset_target.location(ctx, folder)
+    return f"{EXPORT_VAR}/{folder}/{ctx['name']}.usd"
+
+
 def _managed(node) -> bool:
     """True if the node publishes: set up by on_created and its Location
-    still points into $ASSET_EXPORT_DIR (the user did not redirect it)."""
+    still points into the job's asset exports (the user did not redirect it)."""
     if node is None or node.userData(USER_DATA_KEY) != "1":
         return False
-    return node.parm("lopoutput").unexpandedString().startswith(EXPORT_VAR)
+    location = node.parm("lopoutput").unexpandedString()
+    return location.startswith((EXPORT_VAR, "$PROJECT_PATH/publish/assets/"))
 
 
 def pre_export(node) -> None:
-    """Pre-render: send this export to the next version folder."""
+    """Pre-render: send this export to the next version folder of its target."""
     node = _component_output(node)
-    ctx = asset_context()
-    if ctx is None or not _managed(node):
+    if node is None:
         return
+    node.setUserData(LAST_PUBLISH_KEY, "")
+    from hio import asset_target
+    root_mode = asset_target.is_root_mode(node)
+    ctx = node_target(node)
+    if root_mode and ctx is None and _managed(node):
+        # Fail the export (and its PDG work item) rather than skip it quietly
+        raise RuntimeError(f"{node.path()}: {asset_target.root_target_problem(node)}")
+    if ctx is None or not _managed(node):
+        node.destroyUserData(TARGET_KEY, must_exist=False)
+        return
+    if root_mode:
+        asset_target.ensure_asset(asset_target.job_path(), ctx["type"], ctx["name"])
     folder = next_version_dir(ctx["export_dir"], next_layer_version(ctx.get("layer_dir")))
-    path = f"{EXPORT_VAR}/{folder.name}/{ctx['name']}.usd"
-    node.parm("lopoutput").set(path)
+    if not root_mode:
+        node.parm("rootprim").set(f"/{ctx['name']}")
+    node.parm("lopoutput").set(_location(node, ctx, folder.name))
     node.setUserData("projlauncher_export", str(folder / f"{ctx['name']}.usd"))
+    # post_export publishes to the target of this export, even if the
+    # fields change meanwhile
+    node.setUserData(TARGET_KEY, json.dumps({k: str(v) for k, v in ctx.items()}))
     logging.info("Component export -> %s", folder)
 
 
+def _export_target(node) -> dict | None:
+    raw = node.userData(TARGET_KEY)
+    if not raw:
+        return None
+    try:
+        ctx = json.loads(raw)
+    except ValueError:
+        return None
+    for key in ("export_dir", "layer_dir"):
+        ctx[key] = Path(ctx[key])
+    return ctx
+
+
 def post_export(node) -> str | None:
-    """Post-render: publish the export into the asset unit and put the
-    Location back on 'latest' for the next export."""
+    """Post-render: publish the export into the target's asset unit and put
+    the Location back on 'latest' for the next export."""
     node = _component_output(node)
-    ctx = asset_context()
+    if node is None:
+        return None
+    ctx = _export_target(node)
     if ctx is None or not _managed(node):
         return None
+    node.destroyUserData(TARGET_KEY, must_exist=False)
     exported = node.userData("projlauncher_export")
-    node.parm("lopoutput").set(f"{EXPORT_VAR}/latest/{ctx['name']}.usd")
+    node.parm("lopoutput").set(_location(node, ctx, "latest"))
     if not exported or not Path(exported).is_file():
         logging.warning("Component export not found, nothing published: %s", exported)
         return None
@@ -201,6 +265,7 @@ def post_export(node) -> str | None:
         pass
     path = publish_department(ctx["unit"], ctx["task"], ctx["name"], exported,
                               export_root=ctx["export_dir"], hip=hip)
+    node.setUserData(LAST_PUBLISH_KEY, path)
     _write_record(path, node, exported)
     try:
         from hio import asset_library
