@@ -8,7 +8,7 @@ environment, and track USD publishes.
 - `python3.11libs/hio`: HIO save/load panel and Houdini-side tools (Shot Builder sync, publish records, thumbnails)
 - `python3.11libs/utils`: job settings, Shot Builder config, publish store
 - `scripts/lop`: OnCreated scripts for Shot Output / Component Output
-- `toolbar`: the Project Launcher shelf (Publish All Component Outputs)
+- `toolbar`: the Project Launcher shelf (Publish All Component Outputs, Set Up PDG Split)
 - `ui`: Qt Designer files, theme, icons and fonts
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the full feature list.
