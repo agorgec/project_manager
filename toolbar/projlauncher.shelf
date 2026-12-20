@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<shelfDocument>
+  <!-- Project launcher tools (hio/publish_all.py) -->
+  <toolshelf name="projlauncher" label="Project Launcher">
+    <memberTool name="projlauncher_publish_all"/>
+  </toolshelf>
+
+  <tool name="projlauncher_publish_all" label="Publish All" icon="LOP_componentoutput">
+    <helpText><![CDATA[Publish every Component Output of the scene to its Publish Asset, with a checklist and a report.]]></helpText>
+    <script scriptType="python"><![CDATA[from hio import publish_all
+publish_all.run()]]></script>
+  </tool>
+</shelfDocument>

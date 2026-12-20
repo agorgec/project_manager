@@ -117,7 +117,8 @@ def add_parms(node, ctx: dict) -> None:
             menu_type=hou.menuType.Normal),
     ]
     group = node.parmTemplateGroup()
-    anchor = group.find(COMMENT_PARM)
+    # after the Publish Target fields (hio.asset_target), else the comment
+    anchor = group.find("projlauncher_frame_thumbnail") or group.find(COMMENT_PARM)
     for template in templates:
         if anchor is not None:
             group.insertAfter(anchor, template)
@@ -125,6 +126,32 @@ def add_parms(node, ctx: dict) -> None:
             group.insertBefore(group.entries()[0], template)
         anchor = template
     node.setParmTemplateGroup(group)
+
+
+def refresh_parms(node, ctx: dict) -> None:
+    """Point the library fields at another asset (Publish Target changed):
+    add them if missing, else show the new asset's category and current
+    tags, description and status."""
+    if node.parm(TAGS_PARM) is None:
+        add_parms(node, ctx)
+        return
+    category = ctx["type"].lower()
+    current = None
+    job = job_path()
+    if job:
+        try:
+            current = library.asset(job, category, ctx["name"])
+        except Exception:
+            logging.debug("Asset %s/%s not in settings yet", category, ctx["name"], exc_info=True)
+    group = node.parmTemplateGroup()
+    label = group.find(CATEGORY_PARM)
+    if label is not None:
+        label.setColumnLabels((f"{category}    (publishes to {category}.db)",))
+        group.replace(CATEGORY_PARM, label)
+        node.setParmTemplateGroup(group)
+    node.parm(TAGS_PARM).set(" ".join(current.tags) if current else "")
+    node.parm(DESCRIPTION_PARM).set(current.description if current else "")
+    node.parm(STATUS_PARM).set(current.status if current else library.DEFAULT_STATUS)
 
 
 def _value(node, parm_name: str) -> str:

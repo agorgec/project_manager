@@ -176,6 +176,21 @@ tools that write them.
   current values. A publish saves them to `.settings.json` and the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
+- **Several assets from one scene**: every Component Output in a launcher task
+  has Publish Asset (the job's assets, plus **New asset…**, which creates one
+  like the launcher: folders, settings, catalog and Shot Builder unit) and
+  Department fields (`hio/asset_target.py`). In an asset task they start on the
+  task's asset and department; elsewhere they start empty and the node
+  publishes nothing until an asset is picked. Each output exports, versions and
+  publishes to its own asset. Component Outputs made before keep publishing to
+  their task's asset. **Publish All** (Project Launcher shelf,
+  `hio/publish_all.py`) lists the scene's publishing outputs with their target
+  and next version, refuses two outputs on the same asset department, saves
+  them in turn and reports the versions.
+- **Frame Asset in Thumbnail Camera** (on by default): before the thumbnail
+  render the second input's camera is moved along its own view axis so the
+  asset fills the image, keeping its angle and lens, so one lookdev camera
+  serves assets of any size. Only the render's copy of the scene changes.
 - **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
   new Component Output in an asset task has its Thumbnail tab set to Render
   (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene

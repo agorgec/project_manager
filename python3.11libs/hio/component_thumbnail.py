@@ -17,6 +17,11 @@ first camera of that scene when the field is empty. It is written as
 thumbnail.png next to the exported component, and becomes the publish
 record's snapshot and the asset library's thumbnail.
 
+With Frame Asset in Thumbnail Camera on (hio.asset_target, the default),
+the camera is first moved along its own view axis so this asset fills the
+image, keeping its angle and lens: one lookdev camera serves assets of any
+size. Only the render's copy of the scene changes, never the hip.
+
 Component Output's own Generate Thumbnail button cannot be used for this:
 its Render mode always renders the camera /__HoudiniThumbnailCamera__ and
 ignores Second Input > Camera. With no second input (or no camera in it)
@@ -26,6 +31,7 @@ nothing is rendered and the publish keeps the viewport snapshot.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import subprocess
 import tempfile
@@ -34,6 +40,7 @@ from pathlib import Path
 RES = (512, 512)
 RENDERER = "BRAY_HdKarma"
 FILE_NAME = "thumbnail.png"
+FRAME_MARGIN = 1.1                    # room around the asset when the camera is framed
 TIME_LIMIT = 300                      # seconds; a stuck render must not hang a publish
 
 MODE_RENDER = 2                       # thumbnailmode menu: Existing Image, GL, Render, Viewport
@@ -64,6 +71,16 @@ def husk_command(husk: str, scene: str | Path, output: str | Path, camera: str,
     if frame is not None:
         cmd += ["--frame", f"{frame:g}", "--frame-count", "1"]
     return cmd + [str(scene)]
+
+
+def fit_distance(radius: float, fov_h_deg: float, res: tuple[int, int] = RES,
+                 margin: float = FRAME_MARGIN) -> float:
+    """How far from the centre of a bounding sphere of `radius` a camera with
+    horizontal field of view `fov_h_deg` must sit for the sphere to fit an
+    image of `res` (the narrower field of view decides), with `margin`."""
+    half_h = math.radians(fov_h_deg) / 2
+    half_v = math.atan(math.tan(half_h) * res[1] / max(1, res[0]))
+    return radius * margin / math.sin(min(half_h, half_v))
 
 
 # --------------------------------------------------------------------------- #
@@ -125,6 +142,9 @@ def render(node, folder: str | Path) -> Path | None:
     with tempfile.TemporaryDirectory(prefix="component_thumbnail_") as tmp:
         scene = Path(tmp) / "thumbnail_scene.usdc"
         stage.Flatten().Export(str(scene))
+        if _frames_asset(node):
+            frame_camera(scene, camera, node.evalParm("rootprim"),
+                         hou.frame(), tuple(node.evalParmTuple("res")))
         cmd = husk_command(husk, scene, output, camera,
                            res=node.evalParmTuple("res"),
                            renderer=node.evalParm("renderer"), frame=hou.frame())
@@ -141,3 +161,54 @@ def render(node, folder: str | Path) -> Path | None:
         return None
     logging.info("Asset thumbnail -> %s", output)
     return output
+
+
+def _frames_asset(node) -> bool:
+    """Frame Asset in Thumbnail Camera (hio.asset_target), on by default for
+    nodes that have it; older nodes render the camera as it is."""
+    parm = node.parm("projlauncher_frame_thumbnail")
+    return bool(parm is not None and parm.eval())
+
+
+def frame_camera(scene: str | Path, camera: str, root: str, frame: float,
+                 res: tuple[int, int] = RES) -> bool:
+    """
+    In the thumbnail scene file (a flattened copy: the hip is not touched),
+    move `camera` along its own view axis so the asset at `root` fits the
+    image, keeping its angle and lens. Several Component Outputs can then
+    share one lookdev camera whatever the size of their asset. Returns True
+    if the camera was moved.
+    """
+    from pxr import Gf, Usd, UsdGeom
+    stage = Usd.Stage.Open(str(scene))
+    cam_prim, asset = stage.GetPrimAtPath(camera), stage.GetPrimAtPath(root or "/")
+    if not cam_prim or not asset:
+        logging.warning("Thumbnail framing: no %s or %s in the thumbnail scene", camera, root)
+        return False
+    time = Usd.TimeCode(frame)
+    box = UsdGeom.BBoxCache(time, [UsdGeom.Tokens.default_, UsdGeom.Tokens.render]) \
+        .ComputeWorldBound(asset).ComputeAlignedRange()
+    if box.IsEmpty():
+        logging.warning("Thumbnail framing: %s has no bounds", root)
+        return False
+    center = (box.GetMin() + box.GetMax()) / 2
+    radius = box.GetSize().GetLength() / 2
+    cam = UsdGeom.Camera(cam_prim)
+    fov = cam.GetCamera(time).GetFieldOfView(Gf.Camera.FOVHorizontal)
+    distance = fit_distance(radius, fov, res)
+
+    world = UsdGeom.Xformable(cam_prim).ComputeLocalToWorldTransform(time)
+    forward = world.TransformDir(Gf.Vec3d(0, 0, -1)).GetNormalized()
+    placed = Gf.Matrix4d(world)
+    placed.SetTranslateOnly(center - forward * distance)
+    parent = cam_prim.GetParent()
+    parent_world = UsdGeom.Xformable(parent).ComputeLocalToWorldTransform(time) \
+        if parent and parent.IsA(UsdGeom.Xformable) else Gf.Matrix4d(1)
+    xform = UsdGeom.Xformable(cam_prim)
+    xform.ClearXformOpOrder()
+    xform.AddTransformOp(opSuffix="thumbnailFrame").Set(placed * parent_world.GetInverse())
+    cam.GetClippingRangeAttr().Set(Gf.Vec2f(max(distance - 2 * radius, distance * 0.01),
+                                            distance + 2 * radius))
+    stage.GetRootLayer().Save()
+    logging.info("Thumbnail camera %s framed on %s (distance %.3g)", camera, root, distance)
+    return True
