@@ -187,6 +187,13 @@ tools that write them.
   `hio/publish_all.py`) lists the scene's publishing outputs with their target
   and next version, refuses two outputs on the same asset department, saves
   them in turn and reports the versions.
+- **From Root Prim (custom)** in Publish Asset: the asset is named after the
+  Root Prim (`/chair` -> `chair`) in the Category field shown with it, so a PDG
+  network can drive both with work item attributes (Root Prim `` /`@name` ``,
+  Category `` `@category` ``) and publish many assets from one Component
+  Builder. A missing asset (folders, settings, catalog, Shot Builder unit) is
+  created at publish time, without dialogs. The Root Prim is left as the
+  artist set it; a name that isn't a valid asset name fails the export.
 - **Frame Asset in Thumbnail Camera** (on by default): before the thumbnail
   render the second input's camera is moved along its own view axis so the
   asset fills the image, keeping its angle and lens, so one lookdev camera

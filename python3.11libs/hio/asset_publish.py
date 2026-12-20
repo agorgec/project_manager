@@ -202,12 +202,20 @@ def pre_export(node) -> None:
     if node is None:
         return
     node.setUserData(LAST_PUBLISH_KEY, "")
+    from hio import asset_target
+    root_mode = asset_target.is_root_mode(node)
     ctx = node_target(node)
+    if root_mode and ctx is None and _managed(node):
+        # Fail the export (and its PDG work item) rather than skip it quietly
+        raise RuntimeError(f"{node.path()}: {asset_target.root_target_problem(node)}")
     if ctx is None or not _managed(node):
         node.destroyUserData(TARGET_KEY, must_exist=False)
         return
+    if root_mode:
+        asset_target.ensure_asset(asset_target.job_path(), ctx["type"], ctx["name"])
     folder = next_version_dir(ctx["export_dir"], next_layer_version(ctx.get("layer_dir")))
-    node.parm("rootprim").set(f"/{ctx['name']}")
+    if not root_mode:
+        node.parm("rootprim").set(f"/{ctx['name']}")
     node.parm("lopoutput").set(_location(node, ctx, folder.name))
     node.setUserData("projlauncher_export", str(folder / f"{ctx['name']}.usd"))
     # post_export publishes to the target of this export, even if the

@@ -5,8 +5,13 @@ Publish Target of a Component Output: which launcher asset and department
 the node publishes to, so one scene can publish several assets.
 
     Publish Asset       menu of the job's assets ("category/name"), plus
-                        "New asset..." which creates one the way the
-                        launcher does (folders, settings, Shot Builder unit)
+                        "From Root Prim (custom)": the asset is named after
+                        the Root Prim (/chair -> chair) in the Category
+                        field, so a PDG network can drive both with work
+                        item attributes (`@name`); a missing asset is made
+                        at publish time, without dialogs. And "New asset..."
+                        which creates one the way the launcher does
+                        (folders, settings, Shot Builder unit)
     Department          model, lookdev, rig, ... (templates/asset_template.json)
     Frame Asset in      move the second input's camera to fit this asset
     Thumbnail Camera    before the thumbnail render (hio.component_thumbnail)
@@ -27,6 +32,8 @@ from pathlib import Path
 
 TARGET_PARM = "projlauncher_target"
 DEPARTMENT_PARM = "projlauncher_department"
+CATEGORY_PARM = "projlauncher_target_category"
+ROOT_TOKEN = "__rootprim__"
 FRAME_PARM = "projlauncher_frame_thumbnail"
 NEW_TOKEN = "__new__"
 DEFAULT_DEPARTMENTS = ["model", "lookdev", "rig", "fx", "cfx"]
@@ -52,10 +59,26 @@ def token(category: str, name: str) -> str:
 def parse_token(value: str) -> tuple[str, str] | None:
     """("vehicle", "Cruiser") from "vehicle/Cruiser"; None when unset."""
     value = (value or "").strip()
-    if not value or value == NEW_TOKEN or value.count("/") != 1:
+    if not value or value in (NEW_TOKEN, ROOT_TOKEN) or value.count("/") != 1:
         return None
     category, name = value.split("/")
     return (category, name) if category and name else None
+
+
+def root_name(rootprim: str) -> str:
+    """Asset name of a Root Prim: its last path component. "/chair" -> "chair"."""
+    return (rootprim or "").strip().rstrip("/").rsplit("/", 1)[-1]
+
+
+def root_problem(rootprim: str, category: str) -> str | None:
+    """Why a From Root Prim target can't publish, or None."""
+    from utils.projcontrol import validate_name
+    try:
+        validate_name((category or "").strip().lower(), "category")
+        validate_name(root_name(rootprim), "asset name (from the Root Prim)")
+    except ValueError as e:
+        return str(e)
+    return None
 
 
 def asset_choices(job) -> list[tuple[str, str]]:
@@ -103,6 +126,21 @@ def same_target(a: dict, b: dict) -> bool:
     return (a["unit"], a["task"]) == (b["unit"], b["task"])
 
 
+def ensure_asset(job, category: str, name: str) -> bool:
+    """Create the asset (and its Shot Builder unit) if the job doesn't have
+    it, without dialogs. True if it was created."""
+    if token(category, name) in {value for value, _ in asset_choices(job)}:
+        return False
+    try:
+        create_asset(job, category, name)
+    except FileExistsError:
+        return False
+    from hio import shotbuilder_sync
+    shotbuilder_sync.sync(job, set_context=False)
+    logging.info("Created asset %s/%s for a From Root Prim publish", category, name)
+    return True
+
+
 def create_asset(job, category: str, name: str) -> None:
     """Create an asset like the launcher's New Asset (folders and settings);
     the caller then creates its Shot Builder unit (inside Houdini)."""
@@ -130,7 +168,7 @@ def target_menu() -> list[str]:
     items = []
     for value, label in asset_choices(job) if job else []:
         items += [value, label]
-    return items + [NEW_TOKEN, "New asset..."]
+    return items + [ROOT_TOKEN, "From Root Prim (custom)", NEW_TOKEN, "New asset..."]
 
 
 def department_menu() -> list[str]:
@@ -144,11 +182,33 @@ def node_target(node) -> dict | None:
     parm = node.parm(TARGET_PARM) if node is not None else None
     if not job or parm is None:
         return None
-    picked = parse_token(parm.evalAsString())
     department = node.evalParm(DEPARTMENT_PARM) if node.parm(DEPARTMENT_PARM) else ""
+    if is_root_mode(node):
+        rootprim, category = node.evalParm("rootprim"), _category(node)
+        if not department or root_problem(rootprim, category):
+            return None
+        return target(job, category, root_name(rootprim), department)
+    picked = parse_token(parm.evalAsString())
     if picked is None or not department:
         return None
     return target(job, picked[0], picked[1], department)
+
+
+def is_root_mode(node) -> bool:
+    parm = node.parm(TARGET_PARM) if node is not None else None
+    return parm is not None and parm.evalAsString() == ROOT_TOKEN
+
+
+def _category(node) -> str:
+    parm = node.parm(CATEGORY_PARM)
+    return parm.evalAsString().strip().lower() if parm is not None else ""
+
+
+def root_target_problem(node) -> str | None:
+    """Why a From Root Prim node can't publish now, or None."""
+    if node.parm(CATEGORY_PARM) is None:
+        return "No Category field: pick From Root Prim again in Publish Asset."
+    return root_problem(node.evalParm("rootprim"), _category(node))
 
 
 def has_target_parms(node) -> bool:
@@ -175,6 +235,7 @@ def add_parms(node, task_ctx: dict | None) -> None:
             script_callback_language=hou.scriptLanguage.Python,
             help="The launcher asset this Component Output publishes to. "
                  "New asset... creates one."),
+        _category_template(task_ctx["type"] if task_ctx else "prop"),
         hou.StringParmTemplate(
             DEPARTMENT_PARM, "Department", 1, default_value=(default_dept,),
             item_generator_script=DEPARTMENT_MENU_SCRIPT,
@@ -199,6 +260,31 @@ def add_parms(node, task_ctx: dict | None) -> None:
     node.setParmTemplateGroup(group)
 
 
+def _category_template(default: str):
+    import hou
+    return hou.StringParmTemplate(
+        CATEGORY_PARM, "Category", 1, default_value=(default,),
+        conditionals={hou.parmCondType.HideWhen: f'{{ {TARGET_PARM} != "{ROOT_TOKEN}" }}'},
+        help="From Root Prim: the asset's category. Like the Root Prim it can "
+             "use PDG work item attributes, e.g. `@category`.")
+
+
+def ensure_category_parm(node) -> None:
+    """Add the Category field to nodes made before it existed."""
+    if node.parm(CATEGORY_PARM) is not None or node.parm(TARGET_PARM) is None:
+        return
+    group = node.parmTemplateGroup()
+    task_ctx = None
+    try:
+        from hio import asset_publish
+        task_ctx = asset_publish.asset_context()
+    except Exception:
+        pass
+    group.insertAfter(group.find(TARGET_PARM),
+                      _category_template(task_ctx["type"] if task_ctx else "prop"))
+    node.setParmTemplateGroup(group)
+
+
 def on_target_changed(node) -> None:
     """Callback of the target fields: create a new asset if asked, then point
     the node (root prim, Location, comment, library fields) at the target."""
@@ -210,6 +296,8 @@ def on_target_changed(node) -> None:
     if parm.evalAsString() == NEW_TOKEN:
         made = new_asset_dialog(job)
         parm.set(token(*made) if made else "")
+    elif parm.evalAsString() == ROOT_TOKEN:
+        ensure_category_parm(node)
     apply_target(node)
 
 
@@ -254,6 +342,9 @@ def location(ctx: dict, folder: str = "latest") -> str:
 
 
 def apply_target(node) -> None:
+    if is_root_mode(node):
+        _apply_root_target(node)
+        return
     ctx = node_target(node)
     if ctx is None:
         node.setComment("Pick a Publish Asset to publish")
@@ -268,6 +359,23 @@ def apply_target(node) -> None:
         asset_library.refresh_parms(node, ctx)
     except Exception:
         logging.exception("Could not refresh the library fields of %s", node.path())
+
+
+def _apply_root_target(node) -> None:
+    """From Root Prim: the Root Prim is the artist's (it may be an
+    expression), so only Location and the comment follow it."""
+    department = node.evalParm(DEPARTMENT_PARM)
+    ctx = node_target(node)
+    if ctx is not None:
+        node.parm("lopoutput").set(location(ctx))
+        note = f"Publishes to the Root Prim's asset ({ctx['type']}/{ctx['name']}, {department})"
+    else:
+        node.parm("lopoutput").set(
+            f"$PROJECT_PATH/publish/assets/{_category(node) or 'category'}/root_prim"
+            f"/{department}/component/latest/root_prim.usd")
+        note = f"Publishes to the Root Prim's asset ({department}): {root_target_problem(node)}"
+    node.setComment(note)
+    node.setGenericFlag(_comment_flag(), True)
 
 
 def _comment_flag():

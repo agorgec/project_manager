@@ -61,7 +61,7 @@ class Node:
         return self.parms.get(name)
 
     def evalParm(self, name):
-        return self.parms[name].value
+        return self.parms[name].eval()
 
     def userData(self, key):
         return self._data.get(key)
@@ -90,6 +90,7 @@ def test_parse_token():
     assert at.parse_token("vehicle/Cruiser") == ("vehicle", "Cruiser")
     assert at.parse_token("") is None
     assert at.parse_token(at.NEW_TOKEN) is None
+    assert at.parse_token(at.ROOT_TOKEN) is None
     assert at.parse_token("vehicle") is None
     assert at.parse_token("a/b/c") is None
 
@@ -171,6 +172,68 @@ def test_pre_export_skips_nodes_without_a_target(job):
     ap.pre_export(node)
     assert ap._export_target(node) is None
     assert node.evalParm("lopoutput") == "$PROJECT_PATH/publish/assets/x"
+
+
+# ------------------------------------------------------- from root prim
+def _root_node(rootprim, category="prop", department="lookdev"):
+    node = Node(at.ROOT_TOKEN, department,
+                location="$PROJECT_PATH/publish/assets/prop/root_prim/lookdev/x.usd")
+    node.parms["rootprim"].set(rootprim)
+    node.parms[at.CATEGORY_PARM] = Parm(node, at.CATEGORY_PARM, category)
+    return node
+
+
+@pytest.fixture
+def fake_sync(monkeypatch):
+    import types
+    import hio
+    synced = []
+    fake = types.ModuleType("hio.shotbuilder_sync")
+    fake.sync = lambda job_path, set_context=True: synced.append(set_context)
+    monkeypatch.setitem(sys.modules, "hio.shotbuilder_sync", fake)
+    monkeypatch.setattr(hio, "shotbuilder_sync", fake, raising=False)
+    return synced
+
+
+def test_root_name_and_problems():
+    assert at.root_name("/chair") == "chair"
+    assert at.root_name("/set/lamp_01/") == "lamp_01"
+    assert at.root_problem("/chair", "prop") is None
+    assert "category" in at.root_problem("/chair", "")
+    assert "Root Prim" in at.root_problem("/big chair", "prop")
+
+
+def test_node_target_from_root_prim(job):
+    ctx = ap.node_target(_root_node("/chair", "Prop"))
+    assert (ctx["type"], ctx["name"], ctx["unit"], ctx["task"]) == \
+        ("prop", "chair", "prop_chair", "lookdev")
+    assert ap.node_target(_root_node("/big chair")) is None
+
+
+def test_ensure_asset_creates_only_missing_assets(job, fake_sync):
+    assert at.ensure_asset(job, "prop", "chair") is False      # in the sample job
+    assert fake_sync == []
+    assert at.ensure_asset(job, "prop", "stool") is True
+    assert "prop/stool" in dict(at.asset_choices(job)) and fake_sync == [False]
+    assert at.ensure_asset(job, "prop", "stool") is False
+
+
+def test_pre_export_from_root_prim_creates_the_asset_and_keeps_the_root_prim(job, fake_sync):
+    node = _root_node("/stool")
+    node.parms["rootprim"].set("/`@name`")                     # an artist's expression...
+    node.parms["rootprim"].eval = lambda: "/stool"            # ...evaluated by PDG
+    ap.pre_export(node)
+    assert "prop/stool" in dict(at.asset_choices(job))
+    assert node.evalParm("lopoutput").startswith(
+        "$PROJECT_PATH/publish/assets/prop/stool/lookdev/component/v")
+    assert node.parms["rootprim"].value == "/`@name`"          # not overwritten
+    assert ap._export_target(node)["unit"] == "prop_stool"
+
+
+def test_pre_export_from_root_prim_fails_on_a_bad_name(job, fake_sync):
+    with pytest.raises(RuntimeError, match="Root Prim"):
+        ap.pre_export(_root_node("/big chair"))
+    assert fake_sync == []
 
 
 # ------------------------------------------------------------ publish all
