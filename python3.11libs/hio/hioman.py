@@ -121,8 +121,9 @@ class HIOManager:
         """Re-read settings from disk (other processes may have changed them)."""
         self.settings = self.sm.load()
 
-    def quick_save(self, comment: str = "") -> None:
-        """Save the current Houdini session to a new version and update metadata/settings."""
+    def quick_save(self, comment: str = "") -> bool:
+        """Save the current Houdini session to a new version and update
+        metadata/settings. False when the user cancelled it."""
         self._init_branch_structure()
         self.reload()
 
@@ -135,7 +136,7 @@ class HIOManager:
             warning_ok = self._branch_warning_msg()
             if not warning_ok:
                 logging.debug("User cancelled first save to v1")
-                return
+                return False
 
         hip_path = self.branch_path / "hip"
         os.makedirs(hip_path, exist_ok=True)
@@ -186,46 +187,87 @@ class HIOManager:
             thumbnail.save_for(save_path)
         except Exception:
             logging.exception("Thumbnail failed for %s", save_path)
+        return True
 
     def load_version(self, version_key: str, mode: bool = True) -> None:
         """Load a specific version of the hip file by version key (e.g., 'v2')."""
-
-        def scene_event_callback(event_type):
-            if event_type == hou.hipFileEventType.BeforeLoad:
-                hou.setUpdateMode(hou.updateMode.Manual)
-
         self.reload()
         versions = self.get_nested_dict(self.target_keys) or {}
         if not versions:
             logging.debug("No versions available to load")
             return
 
-        # Handle unsaved changes
-        if hou.hipFile.hasUnsavedChanges() and not hou.hipFile.isNewFile():
-            result = self._unsaved_changes_warning_msg()
-            if result == "save":
-                hou.hipFile.save()
-            elif result is None:
-                logging.debug("Load cancelled due to unsaved changes")
-                return
-
         hip_path = versions.get(version_key, {}).get("Hip")
         if not hip_path:
             logging.debug("Requested version key %s not found in settings", version_key)
             return
 
+        # Handle unsaved changes
+        new_scene = hou.hipFile.isNewFile()
+        if hou.hipFile.hasUnsavedChanges() and not (new_scene and self._scene_is_empty()):
+            result = self._unsaved_changes_warning_msg()
+            if result == "save" and new_scene:
+                # Never saved, so it has no file yet: a new HIO version of the
+                # scene's own task, which may not be the one browsed here
+                if not HIOManager().quick_save():
+                    logging.debug("Load cancelled: the new scene was not saved")
+                    return
+            elif result == "save":
+                hou.hipFile.save()
+            elif result is None:
+                logging.debug("Load cancelled due to unsaved changes")
+                return
+
+        self.open_hip(hip_path, mode)
+        logging.debug("Loaded version %s from %s", version_key, hip_path)
+
+    @staticmethod
+    def _scene_is_empty() -> bool:
+        """True for a scene with no nodes but the ones Houdini starts with
+        (an empty TOP network in /tasks, an empty network in /img)."""
+        try:
+            for network in hou.node("/").children():
+                for node in network.children():
+                    if network.name() not in ("tasks", "img"):
+                        return False
+                    if any("scheduler" not in n.type().name() for n in node.children()):
+                        return False
+            return True
+        except Exception:
+            logging.debug("Could not look for nodes in the scene", exc_info=True)
+            return False                     # ask rather than lose work
+
+    def open_hip(self, hip_path: str, mode: bool = True) -> None:
+        """
+        Open a hip of HIO's current target and move the session to its task
+        and branch. Load warnings (missing assets...) are shown afterwards:
+        the hip is open, so the session has to follow it.
+        """
+
+        def scene_event_callback(event_type):
+            if event_type == hou.hipFileEventType.BeforeLoad:
+                hou.setUpdateMode(hou.updateMode.Manual)
+
+        warning = ""
         # Temporarily attach callback to change update mode before load
         if mode:
             hou.hipFile.addEventCallback(scene_event_callback)
         try:
-            hou.hipFile.load(hip_path, suppress_save_prompt=True)
-            logging.debug("Loaded version %s from %s", version_key, hip_path)
+            try:
+                hou.hipFile.load(hip_path, suppress_save_prompt=True)
+            except hou.LoadWarning as e:
+                warning = str(e) or "Unknown warning"
+                logging.warning("%s loaded with warnings: %s", hip_path, warning)
             if not self.is_home():
                 self.apply_task_env()        # the loaded hip belongs to this task
+            else:
+                self._putenv("BRANCH", self.branch)    # maybe another branch of it
         finally:
             # Always detach, or every later load would switch to Manual mode
             if scene_event_callback in hou.hipFile.eventCallbacks():
                 hou.hipFile.removeEventCallback(scene_event_callback)
+        if warning:
+            self._load_warning_msg(hip_path, warning)
 
     def quick_load(self, mode: bool = True) -> None:
         """Load the latest version (highest numeric vN) for current target_keys."""
@@ -273,6 +315,15 @@ class HIOManager:
             return "discard"
         logging.debug("Unsaved changes dialog: cancel")
         return None
+
+    def _load_warning_msg(self, hip_path: str, warning: str) -> None:
+        """Show what Houdini warned about while opening a hip."""
+        msg = QMessageBox()
+        msg.setWindowTitle("Loaded with warnings")
+        msg.setText(f"{Path(hip_path).name} was opened with warnings.")
+        msg.setInformativeText(warning)
+        msg.setIcon(QMessageBox.Warning)
+        msg.exec_()
 
     def _branch_warning_msg(self):
         """Show a warning when creating the first version in a branch."""

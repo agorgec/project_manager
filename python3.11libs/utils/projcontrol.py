@@ -20,6 +20,9 @@ _NAME_RE = re.compile(rf"^{NAME_PATTERN}$")
 # "env" is the set link of jobs made before sets existed (migrated on load)
 META_KEYS = ("resolved_paths", "user_role", "frange", "leaf", "set", "env")
 
+# Item names that would be read as metadata of the node they are stored in
+RESERVED_NAMES = {*META_KEYS, "publish_only"}
+
 ARCHIVE_DIR = "_archive"
 
 
@@ -32,6 +35,26 @@ def validate_name(name: str, what: str = "name") -> str:
             f"Invalid {what} {name!r}: use letters, digits and underscores, "
             "starting with a letter or digit."
         )
+    return name
+
+
+def validate_item_name(name: str, what: str = "name") -> str:
+    """validate_name for items stored in the settings (episodes, sequences,
+    shots, sets, asset types): also refuses the settings' own keys."""
+    validate_name(name, what)
+    if name in RESERVED_NAMES:
+        raise ValueError(f"Invalid {what} {name!r}: the launcher uses that word itself; "
+                         "pick another name.")
+    return name
+
+
+def validate_asset_name(name: str, what: str = "asset name") -> str:
+    """validate_item_name for assets, whose name is also their USD root prim:
+    prim names cannot start with a digit."""
+    validate_item_name(name, what)
+    if name[0].isdigit():
+        raise ValueError(f"Invalid {what} {name!r}: USD prim names cannot start with a "
+                         "digit; start it with a letter.")
     return name
 
 
@@ -209,7 +232,7 @@ class ProjectController:
             episode (Episode): The episode to create.
         """
         self._require_job()
-        validate_name(episode.name, "episode name")
+        validate_item_name(episode.name, "episode name")
         if not self.job.episodic:
             raise ValueError(f"Project '{self.job.name}' is not episodic.")
 
@@ -243,7 +266,7 @@ class ProjectController:
             episode (Episode | None): The parent episode, if episodic.
         """
         self._require_job()
-        validate_name(sequence.name, "sequence name")
+        validate_item_name(sequence.name, "sequence name")
         if self.job.episodic and not episode:
             raise ValueError("Select an episode before creating a sequence.")
 
@@ -295,7 +318,7 @@ class ProjectController:
                 history would otherwise be overwritten).
         """
         self._require_job()
-        validate_name(shot.name, "shot name")
+        validate_item_name(shot.name, "shot name")
         if shot.name in self.component_template:
             # Sequence task folders (e.g. sq010/lighting) sit next to the shots
             raise ValueError(
@@ -384,7 +407,7 @@ class ProjectController:
             FileExistsError: If the set already exists.
         """
         self._require_job()
-        validate_name(set_.name, "set name")
+        validate_item_name(set_.name, "set name")
         with self.sm.locked() as settings:
             if set_.name in settings.get("sets", {}):
                 raise FileExistsError(f"Set '{set_.name}' already exists.")
@@ -435,6 +458,9 @@ class ProjectController:
             ):
                 raise KeyError(f"{'/'.join(key_path)} is not a sequence or shot.")
             self._check_set(settings, set_name)
+            if any(isinstance(node.get(k), dict) for k in ("set", "env")):
+                raise ValueError(f"{'/'.join(key_path)} has a shot named 'set' or 'env', which "
+                                 "hides its set link. Omit that shot and make it under another name.")
             node.pop("env", None)
             if node.get("user_role") == "shot" and set_name:
                 parent = _get_node(settings, key_path[:-1]) or {}
@@ -480,13 +506,15 @@ class ProjectController:
                     for _, shot in _role_children(seq, "shot"):
                         yield shot
 
-        if not any("env" in node for node in linked_nodes(self.settings or {})):
+        if not any(isinstance(node.get("env"), str) for node in linked_nodes(self.settings or {})):
             return []
 
         created = []
         with self.sm.locked() as settings:
             for node in linked_nodes(settings):
-                env = node.pop("env", None)
+                if not isinstance(node.get("env"), str):
+                    continue                 # none, or a shot named "env"
+                env = node.pop("env")
                 if not env:
                     continue
                 name = linked_set(node) or env
@@ -566,8 +594,8 @@ class ProjectController:
             FileExistsError: If the asset already exists.
         """
         self._require_job()
-        asset_type = validate_name(asset.type.lower(), "asset type")
-        validate_name(asset.name, "asset name")
+        asset_type = validate_item_name(asset.type.lower(), "asset type")
+        validate_asset_name(asset.name)
         _validate_frange(asset.frange)
 
         with self.sm.locked() as settings:
@@ -770,8 +798,8 @@ def _collect_resolved_paths(node) -> list[str]:
     if not isinstance(node, dict):
         return []
     paths = []
-    for key, value in node.items():
-        if key not in META_KEYS and isinstance(value, dict):
+    for value in node.values():
+        if isinstance(value, dict):          # metadata values are never dicts
             paths.extend(_collect_resolved_paths(value))
     paths.extend(node.get("resolved_paths", []))
     return paths
@@ -795,7 +823,7 @@ def _prune_empty(settings: dict, key_path) -> None:
         node = parent.get(key) if isinstance(parent, dict) else None
         if not isinstance(node, dict):
             return
-        has_children = any(k not in META_KEYS for k in node)
+        has_children = any(k not in META_KEYS or isinstance(v, dict) for k, v in node.items())
         # Episodes/sequences keep their own folders; only prune grouping
         # nodes such as asset types that have no folders of their own.
         if has_children or "resolved_paths" in node:

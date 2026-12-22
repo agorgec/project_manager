@@ -188,6 +188,9 @@ def add_category(job_path, category: str) -> Path:
     if not NAME_RE.match(category):
         raise ValueError(f"'{category}' is not a valid category name "
                          "(letters, digits, _ and -, starting with a letter or digit).")
+    from utils.projcontrol import RESERVED_NAMES
+    if category in RESERVED_NAMES:
+        raise ValueError(f"'{category}' is a word the launcher uses itself; pick another name.")
     with SettingsManager(Path(job_path)).locked() as settings:
         settings.setdefault("assets", {}).setdefault(category, {"user_role": "asset_type"})
     path = catalog_path(job_path, category)

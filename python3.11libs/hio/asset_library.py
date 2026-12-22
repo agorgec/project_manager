@@ -14,15 +14,19 @@ When asset_publish.on_created sets up a Component Output it also gets:
     Description        one or two lines about the asset
     Status             wip / review / approved
 
-The fields start with the asset's current values from .settings.json. On a
-successful publish (asset_publish.post_export) they are written back to
-.settings.json, added to the publish record, and the asset's item in its
-category's .db is updated. None of this can fail a publish: errors are
-logged.
+The fields start with the asset's current values from .settings.json, and the
+node remembers those (BASE_KEY). On a successful publish
+(asset_publish.post_export) only the fields changed on the node since then are
+written to .settings.json, so an older hip never undoes edits made in the
+Library. With Custom Multi Asset one node publishes many assets: its changed
+fields only fill in what an asset does not have yet. The resulting values go
+into the publish record, and the asset's item in its category's .db is
+updated. None of this can fail a publish: errors are logged.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -35,6 +39,8 @@ TAGS_PARM = "projlauncher_tags"
 DESCRIPTION_PARM = "projlauncher_description"
 STATUS_PARM = "projlauncher_status"
 COMMENT_PARM = "projlauncher_comment"        # publish_record's, ours go after it
+
+BASE_KEY = "projlauncher_library_base"       # node user data: field values as last filled
 
 TAG_MENU_SCRIPT = "from hio import asset_library\nreturn asset_library.tag_menu()"
 
@@ -65,13 +71,24 @@ def tag_menu() -> list[str]:
     return [x for tag in tags for x in (tag, tag)]
 
 
-def record_publish(job, category: str, name: str, tags_text: str, description: str,
-                   status: str) -> library.Asset:
-    """Save the fields of a publish to settings and the category's .db."""
-    if status not in library.STATUSES:
-        status = library.DEFAULT_STATUS
-    return library.set_asset_info(job, category, name, tags=parse_tags(tags_text),
-                                  description=description, status=status)
+def _normalized(tags_text: str, description: str, status: str) -> dict:
+    """Field values as the library stores them."""
+    return {"tags": parse_tags(tags_text), "description": (description or "").strip(),
+            "status": status if status in library.STATUSES else library.DEFAULT_STATUS}
+
+
+def changes(fields: dict, base: dict | None, stored: dict, fill_only: bool = False) -> dict:
+    """
+    The fields a publish writes to the asset: those that differ from `base`
+    (what the node was filled with). `stored` is the asset's settings entry.
+    With `fill_only` (one node, many assets), or without a `base` (nodes made
+    before it was kept, so an edit can't be told from an old value), fields
+    the asset already has are left alone.
+    """
+    out = {k: v for k, v in fields.items() if base is None or v != base.get(k)}
+    if fill_only or base is None:
+        out = {k: v for k, v in out.items() if not stored.get(k)}
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -126,6 +143,7 @@ def add_parms(node, ctx: dict) -> None:
             group.insertBefore(group.entries()[0], template)
         anchor = template
     node.setParmTemplateGroup(group)
+    _remember(node)
 
 
 def refresh_parms(node, ctx: dict) -> None:
@@ -152,6 +170,7 @@ def refresh_parms(node, ctx: dict) -> None:
     node.parm(TAGS_PARM).set(" ".join(current.tags) if current else "")
     node.parm(DESCRIPTION_PARM).set(current.description if current else "")
     node.parm(STATUS_PARM).set(current.status if current else library.DEFAULT_STATUS)
+    _remember(node)
 
 
 def _value(node, parm_name: str) -> str:
@@ -159,12 +178,36 @@ def _value(node, parm_name: str) -> str:
     return parm.eval().strip() if parm is not None else ""
 
 
-def record_extra(node) -> dict:
-    """Library fields for the publish record's `extra`."""
-    if node is None or node.parm(TAGS_PARM) is None:
+def _fields(node) -> dict:
+    return _normalized(_value(node, TAGS_PARM), _value(node, DESCRIPTION_PARM),
+                       _value(node, STATUS_PARM))
+
+
+def _remember(node) -> None:
+    """Keep the fields as they are now, to tell later what was changed."""
+    node.setUserData(BASE_KEY, json.dumps(_fields(node)))
+
+
+def _publish_changes(node, ctx: dict) -> tuple[dict, dict]:
+    """(fields this publish changes, the asset's settings entry)."""
+    from hio import asset_target
+    settings = library._settings(job_path())
+    stored = settings.get("assets", {}).get(ctx["type"].lower(), {}).get(ctx["name"], {})
+    try:
+        base = json.loads(node.userData(BASE_KEY) or "null")
+    except ValueError:
+        base = None
+    return changes(_fields(node), base, stored, asset_target.is_root_mode(node)), stored
+
+
+def record_extra(node, ctx: dict) -> dict:
+    """Library fields for the publish record's `extra`: the asset's values
+    after this publish."""
+    if node is None or node.parm(TAGS_PARM) is None or job_path() is None:
         return {}
-    return {"tags": parse_tags(_value(node, TAGS_PARM)),
-            "status": _value(node, STATUS_PARM) or library.DEFAULT_STATUS}
+    changed, stored = _publish_changes(node, ctx)
+    return {"tags": changed.get("tags", stored.get("tags", [])),
+            "status": changed.get("status") or stored.get("status") or library.DEFAULT_STATUS}
 
 
 def component_thumbnail(node, folder: str | Path | None = None) -> Path | None:
@@ -183,15 +226,30 @@ def component_thumbnail(node, folder: str | Path | None = None) -> Path | None:
     return path if path and path.is_file() else None
 
 
+def _show(node, asset: library.Asset) -> None:
+    """Show the asset's values in the fields that differ from them."""
+    now = _fields(node)
+    for name, key, value in ((TAGS_PARM, "tags", " ".join(asset.tags)),
+                             (DESCRIPTION_PARM, "description", asset.description),
+                             (STATUS_PARM, "status", asset.status)):
+        if now[key] != getattr(asset, key):
+            node.parm(name).set(value)
+    _remember(node)
+
+
 def on_published(node, ctx: dict) -> library.Asset | None:
-    """After a publish: save the fields and refresh the asset's catalog item."""
+    """After a publish: save the changed fields and refresh the asset's
+    catalog item. The node then shows the asset's values (not with Custom
+    Multi Asset, where the fields belong to no single asset)."""
     job = job_path()
     if job is None or node is None or node.parm(TAGS_PARM) is None:
         return None
     try:
-        asset = record_publish(job, ctx["type"].lower(), ctx["name"],
-                               _value(node, TAGS_PARM), _value(node, DESCRIPTION_PARM),
-                               _value(node, STATUS_PARM))
+        from hio import asset_target
+        changed, _stored = _publish_changes(node, ctx)
+        asset = library.set_asset_info(job, ctx["type"].lower(), ctx["name"], **changed)
+        if not asset_target.is_root_mode(node):
+            _show(node, asset)
     except Exception:
         logging.exception("Could not update the asset library for %s", ctx.get("unit"))
         return None

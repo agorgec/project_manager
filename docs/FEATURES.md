@@ -16,7 +16,9 @@ each part does.
   ranges per shot. Assets are grouped by type (vehicle, character,
   environment, prop…). Shots can be linked to a set.
 - **Omit** archives folders to `<job>/_archive/<timestamp>_<user>/` instead of
-  deleting them; names are validated (no `..`, slashes or spaces).
+  deleting them; names are validated (no `..`, slashes or spaces, none of the
+  words the settings use such as `set` or `leaf`; asset names start with a letter,
+  as USD needs).
 - Settings live in `<job>/.settings.json`, written under a file lock, so two
   launchers or Houdini sessions don't overwrite each other's changes.
 
@@ -148,7 +150,9 @@ tools that write them.
 - Panel: header with breadcrumb and tags, SHOTS/ASSETS/SETS tabs, search,
   home task marked, "browsing" banner with "Back to my task", flat versions
   table (version, comment, user, date, time), the open hip marked ●,
-  double-click to load, "Load crash" when a crash file exists.
+  double-click to load, "Load crash" when a crash file exists. Loading asks about
+  unsaved changes, also in a scene never saved, and moves the session to the
+  loaded hip's task and branch even when it loads with warnings.
 - **Thumbnails**: each HIO save (and Ctrl+S on a HIO hip) saves a 640×360
   viewport image as `<hip>.png`, taken from the viewer under the mouse or one
   that is showing; blank images are discarded. Shown in the launcher and in
@@ -173,7 +177,8 @@ tools that write them.
 - **Publish fields**: a Component Output in an asset task gets Library
   Category (the asset's type, read only), Tags (menu of the job's tags),
   Description and Status under Publish Comment, filled from the asset's
-  current values. A publish saves them to `.settings.json` and the publish
+  current values. A publish saves the ones changed on the node to `.settings.json`
+  (an older hip doesn't undo edits made in the Library) and the resulting values to the publish
   record, and updates the asset's item in its category's `.db`. The record's
   snapshot is Component Output's rendered thumbnail when there is one.
 - **Several assets from one scene**: every Component Output in a launcher task
@@ -195,7 +200,8 @@ tools that write them.
   the launcher's tree doesn't list it (nor an asset type holding only such
   assets). Making it later with the launcher's New Asset turns it into a
   normal launcher asset with its task folders. The Root Prim is left as the
-  artist set it; a name that isn't a valid asset name fails the export.
+  artist set it; a name that isn't a valid asset name fails the export. Library
+  fields edited on the node only fill in what an asset doesn't have yet.
 - **Asset thumbnail from the second input** (`hio/component_thumbnail.py`): a
   new Component Output in an asset task has its Thumbnail tab set to Render
   (Karma), Camera and Scene: Second Input, 512 x 512. Wire a lookdev scene

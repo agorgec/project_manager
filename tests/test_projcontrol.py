@@ -54,6 +54,43 @@ def test_frame_range_checked(tmp_path):
         pc.create_shot(Shot("sh010", (1100, 1001)), Sequence("sq010"))
 
 
+def test_names_that_break_the_settings_or_usd_are_refused(tmp_path):
+    pc = make_job(tmp_path)
+    pc.create_sequence(Sequence("sq010"))
+    with pytest.raises(ValueError, match="digit"):
+        pc.create_asset(Asset("prop", "3d_printer", (1, 2)))
+    for name in ("leaf", "set", "env", "frange", "user_role", "publish_only"):
+        with pytest.raises(ValueError):
+            pc.create_asset(Asset("prop", name, (1, 2)))
+        with pytest.raises(ValueError):
+            pc.create_shot(Shot(name, (1, 2)), Sequence("sq010"))
+    pc.create_shot(Shot("010", (1, 2)), Sequence("sq010"))      # digits are fine for shots
+
+
+def test_existing_items_with_such_names_still_work(tmp_path):
+    from utils.usdproject import iter_units
+    pc = make_job(tmp_path)
+    pc.create_sequence(Sequence("sq010"))
+    for name in ("a", "b"):
+        pc.create_shot(Shot(name, (1, 2)), Sequence("sq010"))
+        pc.create_asset(Asset("prop", name, (1, 2)))
+    with pc.sm.locked() as settings:                             # made before the check
+        seq, prop = settings["sequences"]["sq010"], settings["assets"]["prop"]
+        seq["set"], seq["env"], prop["leaf"] = seq.pop("a"), seq.pop("b"), prop.pop("a")
+    pc = make_job_again(tmp_path)
+    assert {u.key for u in iter_units(pc.settings)} >= {"shot/sq010_set", "shot/sq010_env"}
+    with pytest.raises(ValueError):
+        pc.assign_set(("sequences", "sq010"), None)
+    pc.omit(("assets", "prop", "b"))
+    assert "leaf" in pc.settings["assets"]["prop"]
+
+
+def make_job_again(root):
+    pc = ProjectController(root)
+    pc.set_job(Job("show", 24))
+    return pc
+
+
 # ---------------------------------------------------------------- layout
 def test_layout_same_after_restart(tmp_path):
     make_job(tmp_path)

@@ -266,7 +266,7 @@ def post_export(node) -> str | None:
     path = publish_department(ctx["unit"], ctx["task"], ctx["name"], exported,
                               export_root=ctx["export_dir"], hip=hip)
     node.setUserData(LAST_PUBLISH_KEY, path)
-    _write_record(path, node, exported)
+    _write_record(path, node, exported, ctx)
     try:
         from hio import asset_library
         asset_library.on_published(node, ctx)
@@ -275,7 +275,7 @@ def post_export(node) -> str | None:
     return path
 
 
-def _write_record(hpr_path: str, node, exported) -> None:
+def _write_record(hpr_path: str, node, exported, ctx: dict) -> None:
     """Publish record (utils/store.py) next to the department version just
     saved, so the launcher lists it with user, comment and source hip."""
     try:
@@ -286,7 +286,7 @@ def _write_record(hpr_path: str, node, exported) -> None:
         snapshot = None
         try:
             from hio import asset_library
-            extra.update(asset_library.record_extra(node))
+            extra.update(asset_library.record_extra(node, ctx))
             snapshot = asset_library.component_thumbnail(node, Path(exported).parent)
         except Exception:
             logging.exception("No asset library fields for the record of %s", hpr_path)

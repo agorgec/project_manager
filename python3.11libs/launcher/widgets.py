@@ -228,7 +228,7 @@ class TreeSetup:
             data: Nested dictionary of project structure.
             depth: 0 for the top-level groups.
         """
-        if not isinstance(data, dict) or "leaf" in data:
+        if not isinstance(data, dict) or data.get("leaf") is True:
             return
 
         # A sequence also holds the versions HIO saved for its own tasks
@@ -262,7 +262,7 @@ class TreeSetup:
                 font = name_item.font()
                 font.setBold(True)
                 name_item.setFont(font)
-            elif "leaf" in value:
+            elif value.get("leaf") is True:
                 icon = {"asset": "asset.svg", "set": "set.svg"}.get(user_role, "shot.svg")
                 name_item.setIcon(QIcon(icon_path(icon)))
                 frange = value.get("frange")
