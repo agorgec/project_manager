@@ -9,11 +9,13 @@ skipped (returns None) when there is no viewer, e.g. in hython.
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 
 import hou
 
-SIZE = (640, 360)                       # 16:9, same shape as the launcher's box
+MAX_SIDE = 640                          # pixels, longest side of the image
+DEFAULT_ASPECT = 16 / 9                 # when the viewport cannot tell its own
 
 
 def scene_viewers() -> list:
@@ -62,6 +64,26 @@ def is_blank(path: str | Path) -> bool:
     return data == data[:4] * (len(data) // 4)
 
 
+def view_aspect(viewport) -> float:
+    """
+    Width / height of what the viewport shows: the camera's when looking
+    through one (LOP or OBJ), else the viewport's own.
+    """
+    try:
+        aspect = float(viewport.settings().viewAspectRatio(True))
+    except Exception:
+        logging.debug("No aspect ratio from the viewport", exc_info=True)
+        return DEFAULT_ASPECT
+    return aspect if math.isfinite(aspect) and aspect > 0 else DEFAULT_ASPECT
+
+
+def image_size(aspect: float) -> tuple[int, int]:
+    """Image (width, height) of this aspect ratio, longest side MAX_SIDE."""
+    if aspect >= 1:
+        return MAX_SIDE, max(1, round(MAX_SIDE / aspect))
+    return max(1, round(MAX_SIDE * aspect)), MAX_SIDE
+
+
 def path_for(hip: str | Path) -> Path:
     """Thumbnail path of a hip file: same folder and name, .png."""
     return Path(hip).with_suffix(".png")
@@ -91,16 +113,19 @@ def save_to(out: str | Path) -> Path | None:
         try:
             out.parent.mkdir(parents=True, exist_ok=True)
             frame = hou.frame()
+            viewport = viewer.curViewport()
             settings = viewer.flipbookSettings().stash()
             settings.frameRange((frame, frame))
             settings.frameIncrement(1)
             settings.output(str(out))
             settings.outputToMPlay(False)
             settings.useResolution(True)
-            settings.resolution(SIZE)
+            # The flipbook stretches the cropped camera area to this size, so
+            # it must have the camera's shape
+            settings.resolution(image_size(view_aspect(viewport)))
             settings.cropOutMaskOverlay(True)
             settings.beautyPassOnly(True)
-            viewer.flipbook(viewer.curViewport(), settings, open_dialog=False)
+            viewer.flipbook(viewport, settings, open_dialog=False)
         except Exception:
             logging.exception("Could not save a thumbnail at %s", out)
             continue

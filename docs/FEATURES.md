@@ -149,9 +149,10 @@ tools that write them.
   home task marked, "browsing" banner with "Back to my task", flat versions
   table (version, comment, user, date, time), the open hip marked ●,
   double-click to load, "Load crash" when a crash file exists.
-- **Thumbnails**: each HIO save (and Ctrl+S on a HIO hip) saves a 640×360
-  viewport image as `<hip>.png`, taken from the viewer under the mouse or one
-  that is showing; blank images are discarded. Shown in the launcher and in
+- **Thumbnails**: each HIO save (and Ctrl+S on a HIO hip) saves a
+  viewport image as `<hip>.png` (640 pixels on its longest side, in the
+  camera's aspect ratio), taken from the viewer under the mouse or one
+  that is showing; blank images are discarded. Shown whole in the launcher and in
   HIO's tooltips.
 
 ## Asset library (`assetlib`)
