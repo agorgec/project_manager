@@ -147,12 +147,12 @@ tools that write them.
   task asks first, and only within the same kind (asset → asset, set → set,
   shot ↔ sequence). Saving or loading moves the environment, the Shot Builder
   context and the playbar to that task.
+- **Loading** asks about unsaved changes, also in a scene never saved, and moves
+  the session to the loaded hip's task and branch even when it loads with warnings.
 - Panel: header with breadcrumb and tags, SHOTS/ASSETS/SETS tabs, search,
   home task marked, "browsing" banner with "Back to my task", flat versions
   table (version, comment, user, date, time), the open hip marked ●,
-  double-click to load, "Load crash" when a crash file exists. Loading asks about
-  unsaved changes, also in a scene never saved, and moves the session to the
-  loaded hip's task and branch even when it loads with warnings.
+  double-click to load, "Load crash" when a crash file exists.
 - **Thumbnails**: each HIO save (and Ctrl+S on a HIO hip) saves a 640×360
   viewport image as `<hip>.png`, taken from the viewer under the mouse or one
   that is showing; blank images are discarded. Shown in the launcher and in
