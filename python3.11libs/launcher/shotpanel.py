@@ -899,7 +899,8 @@ class ShotPanel(QFrame):
         """
         Show the image saved next to the newest hip file that has one (same
         name, .png/.jpg), else a thumbnail.png/.jpg in the task folder, else
-        a placeholder. `hips` is newest first.
+        a placeholder. The whole image is shown, never cropped. `hips` is
+        newest first.
         """
         candidates = []
         for hip in hips:
@@ -914,7 +915,7 @@ class ShotPanel(QFrame):
                 if not pixmap.isNull():
                     self.thumb.setPixmap(pixmap.scaled(
                         THUMB_SIZE,
-                        QtCore.Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        QtCore.Qt.AspectRatioMode.KeepAspectRatio,
                         QtCore.Qt.TransformationMode.SmoothTransformation,
                     ))
                     self.thumb.setToolTip(str(path))
