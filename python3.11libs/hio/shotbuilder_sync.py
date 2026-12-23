@@ -206,7 +206,7 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
     import shotbuilder
 
     summary = {"created": [], "relinked": [], "layers": [], "deprecated": [], "reactivated": [],
-               "skipped": [], "context": None}
+               "skipped": [], "failed": [], "context": None}
 
     job_path = Path(job_path or os.environ.get("PROJECT_PATH", ""))
     settings = SettingsManager(job_path).load() if job_path.name else {}
@@ -253,8 +253,14 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
             frame_data = [str(unit.frame_range[0]), str(unit.frame_range[1]),
                           str(float(fps or 24))]
 
-        _create_unit(config, unit.unit_type, unit.name, sublayers, frame_data,
-                     up_axis, mpu, unit.root_prim)
+        try:
+            _create_unit(config, unit.unit_type, unit.name, sublayers, frame_data,
+                         up_axis, mpu, unit.root_prim)
+        except Exception:
+            # e.g. an asset name USD refuses; the other units still get made
+            logging.exception("Shot Builder sync: could not create %s", unit.key)
+            summary["failed"].append(unit.key)
+            continue
         existing = {u.strip("/"): u for u in shotbuilder.ProjectConfig().units("*")}
         if unit.key in existing:
             summary["created"].append(unit.key)
@@ -269,9 +275,13 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
             legacy = existing.get(f"{LEGACY_ENV_TYPE}/{name}")
             if unit_type == SET_UNIT_TYPE and legacy:
                 seed = config.unitLayerPath(legacy).rsplit("/", 1)[0]
-            summary["layers"] += _ensure_department_layers(config, unit_type, name,
-                                                           up_axis, mpu, seed,
-                                                           root_prims.get(key))
+            try:
+                summary["layers"] += _ensure_department_layers(config, unit_type, name,
+                                                               up_axis, mpu, seed,
+                                                               root_prims.get(key))
+            except Exception:
+                logging.exception("Shot Builder sync: no department layers for %s", key)
+                summary["failed"].append(key)
 
     # "episode" and "env" stay managed so units from older versions get deprecated
     managed_types = {"episode", "seq", "shot", SET_UNIT_TYPE, ASSET_UNIT_TYPE, LEGACY_ENV_TYPE}
@@ -323,6 +333,8 @@ def sync_ui() -> None:
              f"Reactivated: {len(s['reactivated'])}"]
     if s["skipped"]:
         lines.append(f"Skipped (unit type not in project.json): {', '.join(s['skipped'])}")
+    if s["failed"]:
+        lines.append(f"Failed (see the log): {', '.join(s['failed'])}")
     if s["context"]:
         lines.append(f"Current shot: {s['context']}")
     hou.ui.displayMessage("\n".join(lines), title="Shot Builder sync")

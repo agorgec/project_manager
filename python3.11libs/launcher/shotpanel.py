@@ -620,6 +620,8 @@ class ShotPanel(QFrame):
                 for col in range(1, len(COLUMNS)):
                     row.setForeground(col, QColor("#55555a"))
             self.table.addTopLevelItem(row)
+            if task == selected:
+                self.table.setCurrentItem(row)
         # Hide Branch / Updated / By while no task has anything to show
         for col in range(2, len(COLUMNS)):
             empty = all(
@@ -627,8 +629,6 @@ class ShotPanel(QFrame):
                 for r in range(self.table.topLevelItemCount())
             )
             self.table.setColumnHidden(col, empty)
-            if task == selected:
-                self.table.setCurrentItem(row)
         if self.table.currentItem() is None and self.table.topLevelItemCount():
             self.table.setCurrentItem(self.table.topLevelItem(0))
         self._update_buttons()

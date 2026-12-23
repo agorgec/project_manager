@@ -70,10 +70,10 @@ def root_name(rootprim: str) -> str:
 
 def root_problem(rootprim: str, category: str) -> str | None:
     """Why a From Root Prim target can't publish, or None."""
-    from utils.projcontrol import validate_name
+    from utils.projcontrol import validate_asset_name, validate_item_name
     try:
-        validate_name((category or "").strip().lower(), "category")
-        validate_name(root_name(rootprim), "asset name (from the Root Prim)")
+        validate_item_name((category or "").strip().lower(), "category")
+        validate_asset_name(root_name(rootprim), "asset name (from the Root Prim)")
     except ValueError as e:
         return str(e)
     return None

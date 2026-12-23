@@ -396,14 +396,19 @@ class HIO(QDialog):
                 from_settings.remove("main")
             branch_list.extend(sorted(from_settings))
 
-        self.ui.branch_combo.clear()
-        self.ui.branch_combo.addItems(branch_list)
+        if self.hio.branch and self.hio.branch not in branch_list:
+            branch_list.append(self.hio.branch)      # new branch, nothing saved yet
 
-        index = self.ui.branch_combo.findText(
-            self.hio.branch, QtCore.Qt.MatchFlag.MatchFixedString
-        )
-        if index >= 0:
-            self.ui.branch_combo.setCurrentIndex(index)
+        # Only shows the current branch: without the block, refilling the
+        # list would switch HIO to its first entry (main)
+        blocked = self.ui.branch_combo.blockSignals(True)
+        try:
+            self.ui.branch_combo.clear()
+            self.ui.branch_combo.addItems(branch_list)
+            self.ui.branch_combo.setCurrentIndex(
+                branch_list.index(self.hio.branch) if self.hio.branch else 0)
+        finally:
+            self.ui.branch_combo.blockSignals(blocked)
 
         self.logger.debug("Branches loaded: %s", branch_list)
 
@@ -444,6 +449,8 @@ class HIO(QDialog):
         """Set the component combo to the current component if present.
         Asset and set sessions list their own tasks."""
         self._fill_task_combo()
+        # Shows HIO's task; as a user's pick it would reset the branch to main
+        blocked = self.ui.comp_combo.blockSignals(True)
         idx = self.ui.comp_combo.findText(
             self.hio.component, QtCore.Qt.MatchFlag.MatchFixedString
         )
@@ -453,6 +460,7 @@ class HIO(QDialog):
             idx = 0
         if idx >= 0:
             self.ui.comp_combo.setCurrentIndex(idx)
+        self.ui.comp_combo.blockSignals(blocked)
         self.logger.debug(
             "Component combo set to %s (index=%s)",
             self.hio.component,
@@ -523,7 +531,7 @@ class HIO(QDialog):
         for a sequence task (sq010/lighting/houdini/...) never appear as
         children of the sequence.
         """
-        if "leaf" in data:
+        if data.get("leaf") is True:         # not an item named "leaf"
             return
         for key, value in data.items():
             if not isinstance(value, dict):
@@ -754,7 +762,9 @@ class HIO(QDialog):
                                       f"Open the crash save\n{crash}?\n\nUnsaved changes will be lost.",
                                       QMessageBox.Open | QMessageBox.Cancel, QMessageBox.Cancel)
         if answer == QMessageBox.Open:
-            hou.hipFile.load(str(crash), suppress_save_prompt=True)
+            mode_checked = getattr(self.ui, "mode", None)
+            self.hio.open_hip(str(crash), bool(mode_checked.isChecked()) if mode_checked else True)
+            self._after_load()
             self.logger.info("Loaded crash file %s", crash)
 
     def _on_version_double_clicked(self, item, column: int) -> None:

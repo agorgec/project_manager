@@ -181,13 +181,21 @@ def test_parse_tags():
     assert asset_library.parse_tags("") == []
 
 
-def test_record_publish_saves_fields_and_catalog(job):
-    asset = asset_library.record_publish(job, "prop", "chair", "wood oak", "Oak chair", "review")
-    assert (asset.tags, asset.description, asset.status) == (["oak", "wood"], "Oak chair", "review")
-    item = Catalog(library.catalog_path(job, "prop")).item(item_uuid("prop/chair"))
-    assert item.tags == ["oak", "wood"] and item.metadata["status"] == "review"
-    # an unknown status falls back to wip rather than failing the publish
-    assert asset_library.record_publish(job, "prop", "chair", "", "", "done").status == "wip"
+def test_publish_changes_only_what_was_edited_on_the_node():
+    base = {"tags": ["wood"], "description": "Chair", "status": "wip"}
+    stored = {"tags": ["hero"], "description": "Oak chair", "status": "approved"}
+    # untouched node of an older hip: the Library's edits stay
+    assert asset_library.changes(dict(base), base, stored) == {}
+    assert asset_library.changes({**base, "status": "review"}, base, stored) == {"status": "review"}
+    # cleared on purpose
+    assert asset_library.changes({**base, "tags": []}, base, stored) == {"tags": []}
+    # one node for many assets, or no known base: only fill in what is missing
+    edited = {"tags": ["set_a"], "description": "Crate", "status": "review"}
+    assert asset_library.changes(edited, base, stored, fill_only=True) == {}
+    assert asset_library.changes(edited, base, {}, fill_only=True) == edited
+    assert asset_library.changes(base, base, {}, fill_only=True) == {}
+    assert asset_library.changes(edited, None, {"tags": ["hero"]}) == {
+        "description": "Crate", "status": "review"}
 
 
 def test_tag_menu_lists_the_job_vocabulary(job, monkeypatch):

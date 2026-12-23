@@ -165,7 +165,10 @@ def linked_set(node: dict) -> str | None:
     an environment asset under "env"; the launcher migrates that to "set"
     when the job is opened, so "env" is only read as a fallback.
     """
-    return node.get("set") or node.get("env") or None
+    for key in ("set", "env"):
+        if isinstance(node.get(key), str) and node[key]:     # not a shot of that name
+            return node[key]
+    return None
 
 
 def unit_for_key_path(key_path, role: str | None = None) -> tuple[str, str] | None:

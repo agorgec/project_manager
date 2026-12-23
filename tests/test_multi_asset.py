@@ -271,6 +271,52 @@ def test_pre_export_from_root_prim_fails_on_a_bad_name(job, fake_sync):
     assert fake_sync == []
 
 
+# ------------------------------------------------------ library fields
+def _with_fields(node, tags, description, status):
+    from hio import asset_library as al
+    for name, value in ((al.TAGS_PARM, tags), (al.DESCRIPTION_PARM, description),
+                        (al.STATUS_PARM, status)):
+        node.parms[name] = Parm(node, name, value)
+    al._remember(node)
+    return node
+
+
+def test_multi_asset_publish_keeps_each_assets_library_values(job):
+    from assetlib import library
+    from hio import asset_library as al
+    library.set_asset_info(job, "prop", "chair", tags=["hero"], description="Oak chair",
+                           status="approved")
+    node = _with_fields(_root_node("/chair"), "truck_only", "The truck", "wip")
+    node.parms[al.TAGS_PARM].set("batch")               # even when edited on the node
+    ctx = ap.node_target(node)
+    assert al.record_extra(node, ctx) == {"tags": ["hero"], "status": "approved"}
+    asset = al.on_published(node, ctx)
+    assert (asset.tags, asset.description, asset.status) == (["hero"], "Oak chair", "approved")
+
+    at.create_asset(job, "prop", "stool")               # a new asset gets the edited field only
+    node.parms["rootprim"].set("/stool")
+    asset = al.on_published(node, ap.node_target(node))
+    assert (asset.tags, asset.description, asset.status) == (["batch"], "", "wip")
+
+
+def test_publish_from_an_older_hip_keeps_library_edits(job):
+    from assetlib import library
+    from hio import asset_library as al
+    node = _with_fields(Node("prop/chair", "lookdev"), "wood", "Chair", "wip")
+    library.set_asset_info(job, "prop", "chair", tags=["hero"], description="Oak chair",
+                           status="approved")
+    node.parms[al.DESCRIPTION_PARM].set("Oak chair, v2")
+    asset = al.on_published(node, ap.node_target(node))
+    assert (asset.tags, asset.description, asset.status) == (["hero"], "Oak chair, v2", "approved")
+    assert node.evalParm(al.TAGS_PARM) == "hero"         # the node shows the result
+    assert node.evalParm(al.STATUS_PARM) == "approved"
+
+
+def test_root_prim_names_usd_refuses(job):
+    assert "digit" in at.root_problem("/3d_printer", "prop")
+    assert at.root_problem("/leaf", "prop")
+
+
 # ------------------------------------------------------------ publish all
 def _row(unit, task, version="v002"):
     name = unit.split("_", 1)[1]
