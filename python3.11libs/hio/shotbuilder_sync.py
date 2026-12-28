@@ -201,8 +201,14 @@ def _update_links(config, raw: str, links: list[str]) -> bool:
     return True
 
 
-def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
-    """Bring Shot Builder units in line with the launcher. Returns a summary."""
+def sync(job_path: str | Path | None = None, set_context: bool = True,
+         only: str | None = None) -> dict:
+    """
+    Bring Shot Builder units in line with the launcher. Returns a summary.
+
+    With `only` (a unit key, "asset/prop_chair") just that unit and its
+    department layers are created if missing; no other unit is changed.
+    """
     import shotbuilder
 
     summary = {"created": [], "relinked": [], "layers": [], "deprecated": [], "reactivated": [],
@@ -232,6 +238,8 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
     expected = []
     root_prims = {}
     for unit in iter_units(settings):       # set units first, then seq, then shots
+        if only is not None and unit.key != only:
+            continue
         if unit.unit_type not in unit_types:
             summary["skipped"].append(unit.key)
             continue
@@ -286,7 +294,7 @@ def sync(job_path: str | Path | None = None, set_context: bool = True) -> dict:
     # "episode" and "env" stay managed so units from older versions get deprecated
     managed_types = {"episode", "seq", "shot", SET_UNIT_TYPE, ASSET_UNIT_TYPE, LEGACY_ENV_TYPE}
     gone, back = [], []
-    for key, raw in existing.items():
+    for key, raw in existing.items() if only is None else ():
         if _type(key) not in managed_types or not _is_managed(config, raw):
             continue
         deprecated = shotbuilder.isUnitDeprecated(raw)

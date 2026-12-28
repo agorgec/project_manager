@@ -197,6 +197,37 @@ def test_omit_refuses_paths_outside_job(tmp_path):
     assert (tmp_path / "show/.settings.json").is_file()
 
 
+@pytest.mark.parametrize("new_name", ["show", "renamed"])
+def test_omit_archives_after_the_job_moved(tmp_path, new_name):
+    pc = make_job(tmp_path / "old")
+    pc.subdirs = ["cache", "renders/3d"]        # mirrors of older jobs
+    for seq in ("sq010", "sq020"):
+        pc.create_sequence(Sequence(seq))
+        pc.create_shot(Shot("sh010", (1, 10)), Sequence(seq))
+    new = tmp_path / "new" / new_name
+    new.parent.mkdir()
+    (tmp_path / "old/show").rename(new)
+
+    moved = ProjectController(new.parent, Job(new_name, 24))
+    archive = moved.omit(["sequences", "sq010", "sh010"])
+
+    for tree in ("sequences", "cache", "renders/3d"):
+        assert (archive / tree / "sq010/sh010/fx").is_dir(), tree
+        assert not (new / tree / "sq010/sh010").exists(), tree
+        assert (new / tree / "sq020/sh010/fx").is_dir(), tree
+    assert "sh010" not in moved.sm.load()["sequences"]["sq010"]
+
+
+def test_omit_in_a_copied_job_leaves_the_original_alone(tmp_path):
+    import shutil
+    pc = make_job(tmp_path / "old")
+    pc.create_asset(Asset("prop", "chair", (1, 2)))
+    shutil.copytree(tmp_path / "old", tmp_path / "new")
+    ProjectController(tmp_path / "new", Job("show", 24)).omit(["assets", "prop", "chair"])
+    assert (tmp_path / "old/show/assets/prop/chair/model").is_dir()
+    assert not (tmp_path / "new/show/assets/prop/chair").exists()
+
+
 def test_omit_prunes_empty_asset_type(tmp_path):
     pc = make_job(tmp_path)
     pc.create_asset(Asset("Prop", "chair", (1001, 1100)))

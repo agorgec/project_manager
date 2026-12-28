@@ -336,3 +336,36 @@ def test_report():
                       (_row("prop_lamp", "model"), None, "export failed")])
     assert text.splitlines() == ["OK    prop/chair lookdev  v004",
                                  "FAIL  prop/lamp model: export failed"]
+
+
+# --------------------------------------------- assets made while Houdini runs
+def test_export_creates_a_missing_unit_first(job, monkeypatch):
+    import types
+    import hio
+    calls = []
+    fake = types.ModuleType("hio.shotbuilder_sync")
+    fake.sync = lambda job_path, set_context=True, only=None: calls.append((set_context, only))
+    monkeypatch.setitem(sys.modules, "hio.shotbuilder_sync", fake)
+    monkeypatch.setattr(hio, "shotbuilder_sync", fake, raising=False)
+
+    location = "$PROJECT_PATH/publish/assets/x"
+    ap.pre_export(Node("prop/chair", "lookdev", location))
+    assert calls == []                                  # has its layers: nothing to do
+    at.create_asset(job, "prop", "bench", publish_only=False)      # from the launcher
+    ap.pre_export(Node("prop/bench", "lookdev", location))
+    assert calls == [(False, "asset/prop_bench")]
+
+
+def test_publish_without_library_fields_still_updates_the_catalog(job):
+    from assetlib import library
+    from assetlib.catalog import Catalog
+    from hio import asset_library as al
+    library.set_asset_info(job, "prop", "chair", tags=["hero"], description="Oak chair",
+                           status="approved", sync_catalog=False)
+    node = _root_node("/chair")                         # a shot task: no fields
+    ctx = ap.node_target(node)
+    assert al.record_extra(node, ctx) == {"tags": ["hero"], "status": "approved"}
+    asset = al.on_published(node, ctx)
+    assert (asset.tags, asset.description, asset.status) == (["hero"], "Oak chair", "approved")
+    items = Catalog(library.catalog_path(job, "prop")).items()
+    assert [i.label for i in items] == ["chair"]

@@ -275,6 +275,34 @@ def iter_units(settings: dict) -> list[Unit]:
     return units
 
 
+def shot_sequence(units: list[Unit], shot: str) -> str | None:
+    """
+    Sequence unit name of a shot unit name, e.g. "sq01_B_sh01" -> "sq01_B".
+    Shots the launcher does not know go to the longest sequence name they
+    start with, so "sq01_B_..." is never taken for a shot of "sq01".
+    """
+    for unit in units:
+        if unit.unit_type == "shot" and unit.name == shot:
+            return unit.links.get("seq")
+    return max((u.name for u in units if u.unit_type == "seq" and shot.startswith(f"{u.name}_")),
+               key=len, default=None)
+
+
+def sequence_shot_pattern(units: list[Unit], seq: str) -> str:
+    """
+    Shot Builder pattern of a sequence's shots: "shot/sq01_*". When other
+    sequences' names start with this one's ("sq01_B"), their shots are taken
+    out again: "shot/sq01_* ^shot/sq01_B_*".
+    """
+    others = sorted(u.name for u in units
+                    if u.unit_type == "seq" and u.name.startswith(f"{seq}_"))
+    # Own shots the exclusions would drop too (shot "B_wide" of sq01)
+    own = sorted(u.name for u in units if u.unit_type == "shot" and u.links.get("seq") == seq
+                 and any(u.name.startswith(f"{o}_") for o in others))
+    return " ".join([f"shot/{seq}_*", *(f"^shot/{o}_*" for o in others),
+                     *(f"shot/{name}" for name in own)])
+
+
 def task_env(settings: dict, key_path, task: str) -> dict[str, str]:
     """
     Environment variables for a task of the item at `key_path`.

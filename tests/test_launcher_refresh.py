@@ -24,7 +24,7 @@ def test_launcher_in_its_own_process(tmp_path):
 
 def check(root: Path) -> None:
     from PyQt6.QtWidgets import QApplication
-    app = QApplication([])  # noqa: F841
+    app = QApplication([])
 
     from launcher.launcher import Launcher
     from launcher.shotpanel import TASK_ROLE
@@ -53,6 +53,44 @@ def check(root: Path) -> None:
         assert panel.current_task() == task, (task, panel.current_task())
     for name in ("chair", "leaf"):
         assert window.select_tree_path(["assets", "prop", name]), name
+    check_size_scan(app, window)
+
+
+def check_size_scan(app, window) -> None:
+    """The project size is measured without holding up the window."""
+    import threading
+    import time
+    from launcher.services import Services
+
+    def wait(condition):
+        end = time.monotonic() + 10
+        while not condition():
+            assert time.monotonic() < end, window.proj_size_label.text()
+            app.processEvents()
+            time.sleep(0.01)
+
+    label, services = window.proj_size_label, window.services
+    wait(lambda: label.text().startswith("This project uses"))
+
+    go, asked, real = threading.Event(), [], Services.get_folder_size
+
+    def slow(path, stop=None):
+        asked.append(path)
+        go.wait(10)
+        return 5 * 1024**3
+    Services.get_folder_size = staticmethod(slow)
+    try:
+        services._size_scan._next = 0
+        shown = label.text()
+        for _ in range(3):                     # returns at once, one scan at a time
+            services.update_usage()
+        wait(lambda: asked)
+        assert len(asked) == 1 and label.text() == shown
+        go.set()
+        wait(lambda: label.text() == "This project uses 5.00 GB")
+    finally:
+        go.set()
+        Services.get_folder_size = staticmethod(real)
 
 
 if __name__ == "__main__":

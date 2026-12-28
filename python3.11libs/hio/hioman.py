@@ -13,6 +13,7 @@ It logs via the root logger. When running headless, configure logging
 
 import os
 import logging
+import re
 from pathlib import Path
 from datetime import datetime
 from getpass import getuser
@@ -107,15 +108,30 @@ class HIOManager:
     # Version Management
     # ------------------------------------------------------------------
     def get_next_version(self, versions: dict) -> int:
-        """Compute next version number from a versions mapping (expects keys like 'v1', 'v2')."""
+        """Next version number of the current branch: after the highest in its
+        versions mapping (keys like 'v1', 'v2') and on disk."""
         version_numbers = [
             int(k.lstrip("v"))
-            for k in versions
+            for k in (*versions, *self._versions_on_disk())
             if k.startswith("v") and k[1:].isdigit()
         ]
         next_v = max(version_numbers, default=0) + 1
         logging.debug("Computed next version: v%s", next_v)
         return next_v
+
+    def _versions_on_disk(self) -> list[str]:
+        """
+        Version keys of this task and branch's hips on disk, whoever saved
+        them. The settings can miss some (item omitted and made again,
+        settings restored), and a save must never replace one of them.
+        """
+        prefix = "_".join([self.shot or "unknown", self.branch, self.component or "comp"])
+        pattern = re.compile(rf"^{re.escape(prefix)}_.+_(v\d+)\.hip(?:lc|nc)?$")
+        try:
+            names = os.listdir(self.branch_path / "hip")
+        except FileNotFoundError:
+            return []
+        return [m.group(1) for name in names if (m := pattern.match(name))]
 
     def reload(self) -> None:
         """Re-read settings from disk (other processes may have changed them)."""

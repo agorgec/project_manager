@@ -213,6 +213,7 @@ def pre_export(node) -> None:
         return
     if root_mode:
         asset_target.ensure_asset(asset_target.job_path(), ctx["type"], ctx["name"])
+    _ensure_unit(ctx)
     folder = next_version_dir(ctx["export_dir"], next_layer_version(ctx.get("layer_dir")))
     if not root_mode:
         node.parm("rootprim").set(f"/{ctx['name']}")
@@ -222,6 +223,21 @@ def pre_export(node) -> None:
     # fields change meanwhile
     node.setUserData(TARGET_KEY, json.dumps({k: str(v) for k, v in ctx.items()}))
     logging.info("Component export -> %s", folder)
+
+
+def _ensure_unit(ctx: dict) -> None:
+    """Create the target's Shot Builder unit or department layer if missing:
+    the asset may have been made in the launcher after Houdini started, and
+    the startup sync has not seen it. A failure is only logged here; the
+    publish itself reports the missing layer."""
+    if next_layer_version(ctx.get("layer_dir")) > 1:
+        return
+    try:
+        from hio import shotbuilder_sync
+        shotbuilder_sync.sync(os.environ.get("PROJECT_PATH"), set_context=False,
+                              only=f"{ASSET_UNIT_TYPE}/{ctx['unit']}")
+    except Exception:
+        logging.exception("Could not create the Shot Builder unit of %s", ctx["unit"])
 
 
 def _export_target(node) -> dict | None:
