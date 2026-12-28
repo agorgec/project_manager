@@ -15,6 +15,7 @@ import subprocess
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QMessageBox
 
+from utils.projcontrol import is_publish_only
 from utils.usdproject import cache_dir, task_env
 
 LAUNCHER_ROOT = Path(__file__).resolve().parents[2]   # proj_launcher/
@@ -335,7 +336,10 @@ class Services:
 
     def folder_for(self, key_path, task: str | None = None) -> Path:
         """Project folder of a tree node (and optionally one of its tasks)."""
-        path = self.launcher.proj_control.job_path.joinpath(*key_path)
+        job = self.launcher.proj_control.job_path
+        if is_publish_only(self.node(key_path)):
+            return job.joinpath("publish", *key_path)      # no work folders
+        path = job.joinpath(*key_path)
         return path / task if task else path
 
     def open_in_file_manager(self, path) -> None:

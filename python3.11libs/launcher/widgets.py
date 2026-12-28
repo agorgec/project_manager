@@ -270,9 +270,6 @@ class TreeSetup:
                 continue
             if is_sequence and not value.get("user_role"):
                 continue
-            if is_publish_only(value):
-                continue
-
             name_item = QStandardItem(self.GROUP_LABELS.get(key, key) if depth == 0 else key)
             name_item.setData(key, KEY_ROLE)
             name_item.setEditable(False)
@@ -297,6 +294,11 @@ class TreeSetup:
                 frange = value.get("frange")
                 if isinstance(frange, (list, tuple)) and len(frange) == 2:
                     info_item.setText(f"{frange[0]}–{frange[1]}")
+                if is_publish_only(value):
+                    # Made by a Houdini multi-asset export: nothing to work on
+                    info_item.setText("published")
+                    name_item.setForeground(QColor("#8a8a90"))
+                    name_item.setToolTip(f"{key}: published from a multi-asset scene, no tasks")
                 if user_role == "shot" and linked_set(value):
                     info_item.setText(f"{info_item.text()}  ⌂ {linked_set(value)}".strip())
             else:

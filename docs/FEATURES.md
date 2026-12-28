@@ -201,9 +201,9 @@ tools that write them.
   Category `` `@category` ``) and publish many assets from one Component
   Builder. A missing asset is created at publish time, without dialogs, as
   **publish only**: it is in the settings (marked `publish_only`), its
-  Library category and its Shot Builder unit, but gets no work folders and
-  the launcher's tree doesn't list it (nor an asset type holding only such
-  assets). Making it later with the launcher's New Asset turns it into a
+  Library category and its Shot Builder unit, but gets no work folders. The
+  launcher's ASSETS tab lists it greyed, marked "published", with its publishes
+  and no tasks. Making it later with the launcher's New Asset turns it into a
   normal launcher asset with its task folders. The Root Prim is left as the
   artist set it; a name that isn't a valid asset name fails the export. Library
   fields edited on the node only fill in what an asset doesn't have yet.

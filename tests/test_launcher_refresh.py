@@ -63,7 +63,7 @@ def check_live_tree(root, app, window) -> None:
     import json
 
     from PyQt6.QtWidgets import QMenu
-    from utils.domain import Asset, Job
+    from utils.domain import Asset, Job, Sequence, Shot
     from utils.projcontrol import ProjectController
 
     other = ProjectController(root, Job("show", 24))
@@ -96,6 +96,21 @@ def check_live_tree(root, app, window) -> None:
     assert not tree.isExpanded(window._tree_item(["assets", "vehicle"]).index())
     assert tree.isExpanded(window._tree_item(["assets", "plant"]).index())
 
+    # a multi-asset export: listed with its publishes, without tasks
+    other.create_asset(Asset("rock", "boulder", (1, 2)), publish_only=True)
+    assert window.check_for_changes()
+    assert window.select_tree_path(["assets", "rock", "boulder"])
+    assert panel.tasks() == [] and panel.current_task() is None
+    assert panel.table.isHidden() and panel.open_latest_btn.isHidden()
+    assert panel.lower_tabs.currentIndex() == 1
+    assert panel.services.folder_for(panel.key_path) == root / "show/publish/assets/rock/boulder"
+    panel.refresh()
+    assert not (root / "show/assets/rock").exists()              # no work folders
+    # New Asset on the same name turns it into a normal asset
+    other.create_asset(Asset("rock", "boulder", (1, 2)))
+    assert window.check_for_changes() and panel.tasks() and not panel.table.isHidden()
+    assert window.select_tree_path(chair) and not panel.table.isHidden()
+
     # the search keeps filtering
     window.search_bar.setText("fern")
     other.create_asset(Asset("prop", "vase", (1, 2)))
@@ -112,6 +127,13 @@ def check_live_tree(root, app, window) -> None:
     assert not window.check_for_changes() and not listed(["assets", "prop", "cup"])
     menu.close()
     assert window.check_for_changes() and listed(["assets", "prop", "cup"])
+
+    # the shown item itself changed: a sequence got a shot
+    assert window.select_tree_path(["sequences", "sq010"])
+    other.create_shot(Shot("sh020", (1, 50)), Sequence("sq010"))
+    assert window.check_for_changes() and panel.shot_table.topLevelItemCount() == 2
+    assert panel.range_chip.text() == "1 – 50"
+    assert window.select_tree_path(chair)
 
     # an HIO save changes the settings but not the tree
     row = window._tree_item(chair)

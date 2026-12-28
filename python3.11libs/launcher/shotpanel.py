@@ -41,7 +41,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from launcher.widgets import tree_shape
 from utils import store
+from utils.projcontrol import is_publish_only
 from utils.theme import icon_path, mono_font
 from utils.usdproject import linked_set, unit_for_key_path, unit_key_paths
 
@@ -247,6 +249,7 @@ class ShotPanel(QFrame):
         self.launcher = launcher
         self.services = launcher.services
         self.key_path: list[str] | None = None
+        self.publish_only = False       # the shown asset has publishes, no tasks
 
         self.setProperty("card", True)
         self.setObjectName("shot_panel")
@@ -478,6 +481,8 @@ class ShotPanel(QFrame):
     def tasks(self) -> list[str]:
         """Tasks of the shown item: assets (model first) and sets (layout,
         lighting) have their own lists."""
+        if self.publish_only:
+            return []
         pc = self.launcher.proj_control
         kind = getattr(self, "kind", None)
         if kind == "asset":
@@ -499,10 +504,12 @@ class ShotPanel(QFrame):
         self.services.refresh_settings()
         self.key_path = list(key_path)
         node = self.services.node(self.key_path)
+        self._shape = tree_shape(node)
         role = node.get("user_role")
         if role not in KIND_LABELS:
             role = {"assets": "asset", "sets": "set"}.get(self.key_path[0], "shot")
         self.kind = role
+        self._show_publish_only(is_publish_only(node))
 
         groups = {"episodes": "Episodes", "sequences": "Sequences", "sets": "Sets",
                   "assets": "Assets"}
@@ -553,6 +560,16 @@ class ShotPanel(QFrame):
         self._fill_table()
         self._fill_publishes()
         self._stack.setCurrentIndex(1)
+
+    def _show_publish_only(self, on: bool) -> None:
+        """An asset of a multi-asset export: its publishes, without the task
+        list, hip versions and Houdini buttons."""
+        self.publish_only = on
+        for widget in (self.tasks_section, self.table, self.open_latest_btn, self.hint):
+            widget.setVisible(not on)
+        self.lower_tabs.setTabVisible(0, not on)
+        if on:
+            self.lower_tabs.setCurrentIndex(1)
 
     def _fill_shots(self, seq_node: dict | None) -> None:
         self.shot_table.clear()
@@ -943,6 +960,9 @@ class ShotPanel(QFrame):
         """
         if not self.key_path:
             return
+        node = self.services.node(self.key_path)
+        if node and tree_shape(node) != self._shape:
+            self.show_shot(self.key_path)       # its frame range, shots, set...
         lists = [w for w in (self.table, self.versions, self.publishes) if w is not None]
         scroll = [(w, w.verticalScrollBar().value()) for w in lists]
         pub = self.publishes.currentItem()
@@ -978,7 +998,7 @@ class ShotPanel(QFrame):
         self.open_latest_btn.setText("Open latest" if has_versions else "Open in Houdini")
         self.new_scene_btn.setEnabled(bool(task))
         self.new_scene_btn.setVisible(has_versions)
-        self.folder_btn.setEnabled(bool(task))
+        self.folder_btn.setEnabled(bool(task) or self.publish_only)
 
     # ------------------------------------------------------------------
     # Actions
@@ -1005,7 +1025,7 @@ class ShotPanel(QFrame):
 
     def open_folder(self) -> None:
         task = self.current_task()
-        if task and self.key_path:
+        if self.key_path and (task or self.publish_only):
             self.services.open_in_file_manager(self.services.folder_for(self.key_path, task))
 
     def _on_context_menu(self, pos) -> None:

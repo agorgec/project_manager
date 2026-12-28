@@ -124,15 +124,13 @@ def test_create_asset_is_publish_only(job):
         at.create_asset(job, "prop", "crate_a")
 
 
-def test_publish_only_assets_are_hidden_from_the_launcher_tree(job):
+def test_publish_only_assets(job):
     from utils.projcontrol import is_publish_only
     at.create_asset(job, "rock", "boulder")
     settings = json.loads((job / ".settings.json").read_text())
     assert is_publish_only(settings["assets"]["rock"]["boulder"])
-    assert is_publish_only(settings["assets"]["rock"])           # only publish-only assets
-    assert not is_publish_only(settings["assets"]["prop"])        # has launcher assets
+    assert not is_publish_only(settings["assets"]["rock"])        # the asset type
     assert not is_publish_only(settings["assets"]["prop"]["chair"])
-    assert not is_publish_only({"user_role": "asset_type"})       # an empty type stays
 
 
 def test_launcher_new_asset_promotes_a_publish_only_asset(job):
