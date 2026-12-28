@@ -43,11 +43,12 @@ from PyQt6.QtWidgets import (
     QTreeWidget,
     QTreeWidgetItem,
     QHeaderView,
+    QApplication,
 )
 from PyQt6 import QtCore, uic
-from PyQt6.QtGui import QIcon, QAction, QColor
+from PyQt6.QtGui import QIcon, QAction, QColor, QKeySequence, QShortcut
 
-from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE, fit_tree_columns
+from launcher.widgets import ComboSetup, TreeSetup, KEY_ROLE, fit_tree_columns, settings_shape
 from launcher.dialcontrol import DialogRunner
 from launcher.services import Services
 from launcher.shotpanel import ShotPanel, PUBLISH_ROLE, ago, layer_label, publish_menu, run_publish_action, image_tip, publish_image, version_text
@@ -84,6 +85,7 @@ class Launcher(QWidget):
 
         self.episode: Episode | None = None
         self.sequence: Sequence | None = None
+        self._restoring_tree = False    # a live update is rebuilding the tree
 
         # Core controllers and helpers
         self.proj_control = ProjectController(self.root_path)
@@ -239,6 +241,13 @@ class Launcher(QWidget):
         self.project_btn.setToolTip("New project")
         self.project_btn.setFixedWidth(30)
         row.addWidget(self.project_btn)
+        # Everything updates by itself; this is for a slow network share
+        self.refresh_btn = QPushButton("⟳", bar)
+        self.refresh_btn.setObjectName("refresh_btn")
+        self.refresh_btn.setToolTip("Read the project from disk again (F5)")
+        self.refresh_btn.setFixedSize(30, 30)
+        self.refresh_btn.clicked.connect(self.refresh_now)
+        row.addWidget(self.refresh_btn)
 
         # Episode picker: shown for episodic jobs only
         self._episode_box = QWidget(bar)
@@ -399,6 +408,10 @@ class Launcher(QWidget):
         # PROJECTS view; the LIBRARY view is added on first use
         self.view_stack = QStackedWidget()
         self.view_stack.addWidget(splitter)
+        # The LIBRARY view has an F5 of its own
+        refresh = QShortcut(QKeySequence("F5"), splitter)
+        refresh.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        refresh.activated.connect(self.refresh_now)
         self.library_view = None
         main_layout.insertWidget(index, self.view_stack, 1)
 
@@ -674,6 +687,8 @@ class Launcher(QWidget):
         item = self.tree_setter.model.itemFromIndex(index.siblingAtColumn(0))
         role = item.data(QtCore.Qt.ItemDataRole.UserRole)
         self._sync_context(self._key_path(item), role)
+        if self._restoring_tree:
+            return                      # the panel already shows this item
         if role in ("shot", "sequence", "asset", "set"):
             self.shot_panel.show_shot(self._key_path(item))
             return
@@ -799,20 +814,23 @@ class Launcher(QWidget):
         timer.start(60000)
         logging.debug("Disk usage update timer started (interval: 60s).")
 
-        # Live update: publishes and HIO saves show up without a restart.
-        # Checked every few seconds while the window is active, and when it
-        # becomes active again (polling also sees saves from other machines
+        # Live update: publishes, HIO saves and items made elsewhere (Houdini,
+        # another launcher) show up without a restart. Checked every few
+        # seconds while the window is active, less often while it is only
+        # visible, and when it becomes active again (polling also sees saves from other machines
         # on a network share, which a file watcher can miss).
         self._live_state = None
         self._fresh_files: set[str] = set()
         self._live_timer = QtCore.QTimer(self)
-        self._live_timer.timeout.connect(self.check_for_changes)
+        self._live_timer.timeout.connect(self._on_live_timer)
+        self._ticks_in_background = 0
         self._live_timer.start(self.LIVE_INTERVAL_MS)
         QtWidgets_app = QtCore.QCoreApplication.instance()
         if QtWidgets_app is not None and hasattr(QtWidgets_app, "applicationStateChanged"):
             QtWidgets_app.applicationStateChanged.connect(self._on_app_state)
 
     LIVE_INTERVAL_MS = 5000
+    BACKGROUND_TICKS = 3                  # in the background: every 3rd check
     FRESH_MS = 8000                       # how long new Activity rows stay lit
 
     def _live_signature(self):
@@ -842,27 +860,55 @@ class Launcher(QWidget):
         if state == QtCore.Qt.ApplicationState.ApplicationActive:
             self.check_for_changes()
 
+    def _on_live_timer(self) -> None:
+        """Check now, or every BACKGROUND_TICKS-th time while another window
+        (Houdini, next to the launcher) is the active one."""
+        if not self.isActiveWindow():
+            self._ticks_in_background += 1
+            if self._ticks_in_background < self.BACKGROUND_TICKS:
+                return
+        self._ticks_in_background = 0
+        self.check_for_changes()
+
     def check_for_changes(self, force: bool = False) -> bool:
         """
-        Redraw what is on screen when a publish, a publish record or an HIO
-        save appeared since the last check. Skipped while the window is in
-        the background (unless `force`). True when something changed.
+        Redraw what is on screen when a publish, a publish record, an HIO
+        save or a new, changed or omitted item appeared since the last check.
+        Skipped while the window can't be seen, and while a menu or dialog is
+        open (it may hold the tree row it was opened on); the change is then
+        picked up by a later check. `force` checks anyway. True when something
+        changed.
         """
-        if not force and not self.isActiveWindow():
+        if not force and (
+                not self.isVisible() or self.isMinimized()
+                or QApplication.activePopupWidget() or QApplication.activeModalWidget()):
             return False
         try:
             state = self._live_signature()
         except Exception:
             logging.exception("Live update check failed")
             return False
+        if state is not None and not state[3]:
+            return False                # the settings are out of reach: keep the view
         previous, self._live_state = self._live_state, state
-        # First look, another job, or nothing new: nothing to show
-        if previous is None or state is None or previous[0] != state[0] or state == previous:
+        if state is None or state == previous:
             return False
+        same_job = previous is not None and previous[0] == state[0]
+        tree_changed = False
+        if not same_job or state[3] != previous[3]:
+            if self.services.refresh_settings():
+                # Compared with what the tree lists, so an item made between
+                # loading the project and the first check is not missed
+                tree_changed = settings_shape(self.proj_control.settings) != self.tree_setter.shape
+            else:
+                self._live_state = (*state[:3], None)       # read them next time
+        if tree_changed:
+            self._reload_tree_in_place()
+        if not same_job:
+            # First look at this job: its publishes are on screen already
+            return tree_changed
         new_files = set(state[1] - previous[1])
         new_files |= {v for v in map(self._version_of_record, state[2] - previous[2]) if v}
-        if state[3] != previous[3]:
-            self.services.refresh_settings()      # HIO saved a version
         if new_files:
             self._fresh_files |= new_files
             self._announce(sorted(new_files))
@@ -875,6 +921,84 @@ class Launcher(QWidget):
             self.library_view.browser.refresh()
         logging.debug("Live update: %d new or recorded versions", len(new_files))
         return True
+
+    def refresh_now(self) -> None:
+        """⟳ or F5: read the project list and the open project again,
+        changed or not."""
+        self.fill_project_combo()
+        if self.proj_control.job is None:
+            self.on_project_changed()
+            return
+        self.check_for_changes()                  # announces new publishes
+        self.services.refresh_settings()
+        self._reload_tree_in_place()
+        if self._activity_tab():
+            self.fill_activity()
+        if getattr(self.shot_panel, "key_path", None):
+            self.shot_panel.refresh()
+        if self._library_shown():
+            self.library_view.browser.refresh()
+        logging.info("Refreshed %s", self.proj_control.job.name)
+
+    def _tree_items(self, parent=None):
+        """Every (first column) item of the project tree."""
+        parent = parent or self.tree_setter.model.invisibleRootItem()
+        for row in range(parent.rowCount()):
+            item = parent.child(row)
+            yield item
+            yield from self._tree_items(item)
+
+    def _tree_item(self, key_path):
+        for item in self._tree_items():
+            if self._key_path(item) == key_path:
+                return item
+        return None
+
+    def _reload_tree_in_place(self) -> None:
+        """Rebuild the project tree, keeping the selection, folded rows,
+        scroll position, search and the shot panel as they are."""
+        tree = self.task_tree
+        selected, _role = self._selected_key_path()
+        folded = [self._key_path(i) for i in self._tree_items()
+                  if i.hasChildren() and not tree.isExpanded(i.index())]
+        scroll = tree.verticalScrollBar().value()
+        self._refresh_episode_combo()
+        self.tree_setter.reload(notify=False)
+        self._apply_tab_root()
+        for item in list(self._tree_items()):
+            if self._key_path(item) in folded:
+                tree.collapse(item.index())
+        if self.search_bar.text().strip():
+            self._filter_items(self.search_bar.text())
+        item = self._tree_item(selected) if selected else None
+        if item is not None:
+            self._restoring_tree = True
+            try:
+                tree.setCurrentIndex(item.index())
+            finally:
+                self._restoring_tree = False
+        tree.verticalScrollBar().setValue(scroll)
+        shown = self.shot_panel.key_path
+        if (shown and not self.services.node(shown)) or (selected and item is None):
+            title, text = self.TAB_EMPTY[self.TABS[self.tabs.currentIndex()][0]]
+            self.shot_panel.show_empty(title, text)      # omitted elsewhere
+
+    def _refresh_episode_combo(self) -> None:
+        """List episodes made or omitted elsewhere, keeping the picked one:
+        '+ New' puts sequences and shots in it."""
+        combo = self.episode_combo
+        names = [k for k, v in self.proj_control.settings.get("episodes", {}).items()
+                 if isinstance(v, dict)]
+        if not self.is_episodic or sorted(names) == sorted(
+                combo.itemText(i) for i in range(combo.count())):
+            return
+        current = combo.currentText()
+        with QtCore.QSignalBlocker(combo):
+            combo.clear()
+            combo.addItems(names)
+            combo.setCurrentIndex(max(combo.findText(current), 0) if names else -1)
+        if combo.currentText() != current:
+            self.on_episode_changed()
 
     def _announce(self, files) -> None:
         """'New publish: sq01_sh01 anim v004 by agorgec' in the status bar."""

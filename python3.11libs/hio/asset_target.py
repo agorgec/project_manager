@@ -141,8 +141,8 @@ def ensure_asset(job, category: str, name: str) -> bool:
 
 def create_asset(job, category: str, name: str, publish_only: bool = True) -> None:
     """Register an asset for a multi-asset publish: in settings (so the
-    Library and Shot Builder know it) without work folders, and hidden from
-    the launcher's tree (publish_only). The caller then creates its Shot
+    Library and Shot Builder know it) without work folders, and without tasks
+    in the launcher (publish_only). The caller then creates its Shot
     Builder unit (inside Houdini)."""
     from utils.domain import Asset, Job
     from utils.projcontrol import ProjectController

@@ -184,6 +184,34 @@ class OpaquePopups(QtCore.QObject):
 KEY_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
 
 
+# Settings groups the tree lists
+TREE_GROUPS = ("episodes", "sequences", "sets", "assets")
+
+
+def tree_shape(data):
+    """
+    What the tree shows of a settings node, as a comparable value: names,
+    roles, frame ranges and set links, but not the versions HIO saves (those
+    change the settings without changing the tree).
+    """
+    if not isinstance(data, dict):
+        return None
+    own = (data.get("user_role"), str(data.get("frange")), linked_set(data),
+           bool(data.get("publish_only")))
+    if data.get("leaf") is True:
+        return own
+    is_sequence = data.get("user_role") == "sequence"
+    return own + tuple(
+        (key, tree_shape(value)) for key, value in sorted(data.items())
+        if isinstance(value, dict) and key != "resolved_paths"
+        and (value.get("user_role") or not is_sequence))
+
+
+def settings_shape(settings: dict) -> tuple:
+    """tree_shape of every group the tree lists."""
+    return tuple(tree_shape(settings.get(group) or {}) for group in TREE_GROUPS)
+
+
 class TreeSetup:
     """
     Configure and populate a QTreeView based on project settings.
@@ -201,6 +229,7 @@ class TreeSetup:
         """
         self.launcher = launcher
         self.model = QStandardItemModel()
+        self.shape = None       # settings_shape of the listed project
         logging.debug("TreeSetup initialized with launcher: %s", launcher)
 
     def apply_style(self):
@@ -241,9 +270,6 @@ class TreeSetup:
                 continue
             if is_sequence and not value.get("user_role"):
                 continue
-            if is_publish_only(value):
-                continue
-
             name_item = QStandardItem(self.GROUP_LABELS.get(key, key) if depth == 0 else key)
             name_item.setData(key, KEY_ROLE)
             name_item.setEditable(False)
@@ -268,6 +294,11 @@ class TreeSetup:
                 frange = value.get("frange")
                 if isinstance(frange, (list, tuple)) and len(frange) == 2:
                     info_item.setText(f"{frange[0]}–{frange[1]}")
+                if is_publish_only(value):
+                    # Made by a Houdini multi-asset export: nothing to work on
+                    info_item.setText("published")
+                    name_item.setForeground(QColor("#8a8a90"))
+                    name_item.setToolTip(f"{key}: published from a multi-asset scene, no tasks")
                 if user_role == "shot" and linked_set(value):
                     info_item.setText(f"{info_item.text()}  ⌂ {linked_set(value)}".strip())
             else:
@@ -287,9 +318,13 @@ class TreeSetup:
             parent_item.appendRow([name_item, info_item])
             self.dict_to_tree_items(name_item, value, depth + 1)
 
-    def reload(self):
+    def reload(self, notify: bool = True):
         """
         Reload the tree model with updated project settings.
+
+        Args:
+            notify: Tell the launcher, which selects the shown item again. The
+                live update restores the whole view itself instead.
         """
         logging.debug("Reloading task tree model")
         self.model.clear()
@@ -303,6 +338,7 @@ class TreeSetup:
                 logging.exception("Could not read settings for %s", job_path)
                 updated_settings = {}
             self.launcher.proj_settings = updated_settings
+            self.shape = settings_shape(updated_settings)
 
             tasks = {}
             episodes = self.launcher.proj_settings.get("episodes", None)
@@ -340,7 +376,7 @@ class TreeSetup:
             self.model.sort(0, QtCore.Qt.SortOrder.AscendingOrder)
             logging.debug("Task tree reload complete")
         after = getattr(self.launcher, "_after_tree_reload", None)
-        if after is not None:
+        if notify and after is not None:
             after()
 
     def init_tree(self):

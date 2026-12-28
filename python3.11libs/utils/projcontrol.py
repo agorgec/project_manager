@@ -59,18 +59,10 @@ def validate_asset_name(name: str, what: str = "asset name") -> str:
 
 
 def is_publish_only(node) -> bool:
-    """True for a settings node the launcher's tree hides: an asset made by a
-    Houdini multi-asset publish (publish_only), or an asset type holding
-    only such assets."""
-    if not isinstance(node, dict):
-        return False
-    if node.get("user_role") == "asset":
-        return bool(node.get("publish_only"))
-    if node.get("user_role") == "asset_type":
-        assets = [v for v in node.values()
-                  if isinstance(v, dict) and v.get("user_role") == "asset"]
-        return bool(assets) and all(a.get("publish_only") for a in assets)
-    return False
+    """True for an asset made by a Houdini multi-asset publish: the launcher
+    lists it with its publishes, without tasks or work folders."""
+    return isinstance(node, dict) and node.get("user_role") == "asset" \
+        and bool(node.get("publish_only"))
 
 
 class ProjectController:
@@ -586,8 +578,8 @@ class ProjectController:
         Args:
             asset (Asset): The asset to create.
             publish_only (bool): Only register it (settings, so the Library and
-                Shot Builder know it): no work folders, and the launcher's
-                tree does not list it. Made by Houdini multi-asset publishes.
+                Shot Builder know it): no work folders, and the launcher
+                lists it without tasks. Made by Houdini multi-asset publishes.
                 Creating it again normally makes it a launcher asset.
 
         Raises:

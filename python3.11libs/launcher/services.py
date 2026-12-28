@@ -15,6 +15,7 @@ import subprocess
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QMessageBox
 
+from utils.projcontrol import is_publish_only
 from utils.usdproject import cache_dir, task_env
 
 LAUNCHER_ROOT = Path(__file__).resolve().parents[2]   # proj_launcher/
@@ -114,15 +115,18 @@ class Services:
     # ("sequences", "sq010", "sh010") or ("assets", "character", "hero").
     # The same path, joined with "/", is its folder under the project.
 
-    def refresh_settings(self) -> None:
-        """Re-read settings (HIO may have saved versions since the last load)."""
+    def refresh_settings(self) -> bool:
+        """Re-read settings (HIO may have saved versions since the last load).
+        False if they could not be read; the last known ones are kept."""
         pc = self.launcher.proj_control
         if pc.sm is None:
-            return
+            return False
         try:
             pc.settings = pc.sm.load()
         except Exception:
             logging.exception("Could not refresh settings")
+            return False
+        return True
 
     def node(self, key_path) -> dict:
         """Settings node at a key path ({} if missing)."""
@@ -332,7 +336,10 @@ class Services:
 
     def folder_for(self, key_path, task: str | None = None) -> Path:
         """Project folder of a tree node (and optionally one of its tasks)."""
-        path = self.launcher.proj_control.job_path.joinpath(*key_path)
+        job = self.launcher.proj_control.job_path
+        if is_publish_only(self.node(key_path)):
+            return job.joinpath("publish", *key_path)      # no work folders
+        path = job.joinpath(*key_path)
         return path / task if task else path
 
     def open_in_file_manager(self, path) -> None:

@@ -554,6 +554,7 @@ QFrame#versions_card QTreeWidget#version_table { background-color: transparent; 
 QFrame[card="true"] QPushButton[variant="ghost"]:disabled { background-color: transparent; color: #55555a; border-color: #232326; }
 
 /* Favourite project star next to the PROJECT picker */
+QPushButton#refresh_btn { padding: 0px; font-size: 16px; }
 QPushButton#fav_btn { padding: 0px; font-size: 16px; color: #8a8a93; }
 QPushButton#fav_btn:hover { color: #ff8a1f; }
 QPushButton#fav_btn:checked { color: #ff8a1f; background-color: transparent; }

@@ -129,9 +129,13 @@ tools that write them.
   - **Mismatch warning** (⚠): publishes made from another unit's task.
   - Image previews of snapshots on hover.
 - **ACTIVITY**: latest publishes across the job.
-- **Auto-refresh**: every 5 s while the window is active and when it becomes
-  active; new activity rows light up for 8 s and the status bar names the new
-  publish (not the empty starters). Selection and scroll are kept.
+- **Auto-refresh**: every 5 s while the window is active, every 15 s while it
+  is only visible (next to Houdini) and when it becomes active. Publishes, HIO
+  saves, and items made, changed or omitted outside this launcher appear,
+  in the project tree too; new activity rows light up for 8 s and the status bar
+  names the new publish (not the empty starters). Selection, folded rows,
+  search and scroll are kept. It waits while a menu or dialog is open. **⟳** next to the
+  PROJECT picker, or F5, reads everything again right away, new projects included.
 - **Favourite projects**: ★ next to the PROJECT picker or right-click in the
   dropdown; favourites are listed first. Stored per user in
   `~/.config/proj_launcher/user_settings.json` (by folder path). The picker
@@ -197,9 +201,9 @@ tools that write them.
   Category `` `@category` ``) and publish many assets from one Component
   Builder. A missing asset is created at publish time, without dialogs, as
   **publish only**: it is in the settings (marked `publish_only`), its
-  Library category and its Shot Builder unit, but gets no work folders and
-  the launcher's tree doesn't list it (nor an asset type holding only such
-  assets). Making it later with the launcher's New Asset turns it into a
+  Library category and its Shot Builder unit, but gets no work folders. The
+  launcher's ASSETS tab lists it greyed, marked "published", with its publishes
+  and no tasks. Making it later with the launcher's New Asset turns it into a
   normal launcher asset with its task folders. The Root Prim is left as the
   artist set it; a name that isn't a valid asset name fails the export. Library
   fields edited on the node only fill in what an asset doesn't have yet.
