@@ -66,7 +66,8 @@ tools that write them.
   its set's layout.
 - Missing units and department layers are created when Houdini starts from the
   launcher. Each department layer gets an **empty starter v001** so Shot
-  Builder can target it; real publishes start at v002.
+  Builder can target it; real publishes start at v002. An asset made in the
+  launcher while Houdini is open gets its unit on its first publish.
 - Sequences without shots work: the Shot Builder context falls back to the
   sequence unit (`seq/<SEQ>`).
 
@@ -90,7 +91,8 @@ tools that write them.
 
 - **Shot Output** nodes get render paths for the task and, for multi-shot, a
   shots pattern of `shot/<SEQ>_*` (only the sequence's shots, not the
-  sequence unit itself).
+  sequence unit itself). With a similarly named sequence in the job its shots
+  are taken out again, e.g. `shot/sq01_* ^shot/sq01_B_*`.
 - **Sequence workflow**: work in a sequence task and publish into its shots
   with multi-shot.
 - **Component Output** (asset tasks) exports to
@@ -147,6 +149,7 @@ tools that write them.
 
 - Saves `<shot>_<branch>_<task>_<user>_vN.hiplc` in
   `<task>/houdini/<branch>/hip/`, versions with comments in the job settings.
+  The next number also counts the hips on disk, so a save never replaces one.
 - **Browse vs. save**: clicking in the tree only browses. Saving into another
   task asks first, and only within the same kind (asset → asset, set → set,
   shot ↔ sequence). Saving or loading moves the environment, the Shot Builder

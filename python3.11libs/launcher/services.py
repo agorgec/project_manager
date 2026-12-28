@@ -11,6 +11,8 @@ from pathlib import Path
 import shutil
 from datetime import datetime
 import subprocess
+import threading
+import time
 
 from PyQt6 import QtCore
 from PyQt6.QtWidgets import QMessageBox
@@ -43,6 +45,52 @@ def _size(n_bytes: int) -> str:
     return f"{value:,.1f} TB"
 
 
+class SizeScan(QtCore.QObject):
+    """
+    Measures a folder in a background thread, one at a time, so a job with
+    many caches and renders never blocks the window.
+    """
+
+    done = QtCore.pyqtSignal(str, object)        # path, bytes (can exceed a C int)
+    REST = 20                  # wait this many times a scan's length before the next
+
+    def __init__(self):
+        super().__init__()
+        self._path: str | None = None            # last folder asked for
+        self._stop: threading.Event | None = None
+        self._next = 0.0                         # when it may be measured again
+        self.done.connect(self._finished, QtCore.Qt.ConnectionType.QueuedConnection)
+
+    def request(self, path) -> bool:
+        """Measure `path`, dropping a scan of another folder. False when that
+        folder is being measured or was just now. Emits `done` later."""
+        path = str(path)
+        if path == self._path:
+            if self._stop is not None or time.monotonic() < self._next:
+                return False
+        elif self._stop is not None:
+            self._stop.set()
+        self._path, self._stop = path, threading.Event()
+        # A daemon: closing the launcher does not wait for a long scan
+        threading.Thread(target=self._run, args=(path, self._stop), daemon=True).start()
+        return True
+
+    def _run(self, path: str, stop: threading.Event) -> None:
+        started = time.monotonic()
+        size = Services.get_folder_size(path, stop)
+        if stop.is_set():
+            return
+        self._next = time.monotonic() + self.REST * (time.monotonic() - started)
+        try:
+            self.done.emit(path, size)
+        except RuntimeError:                     # the launcher closed meanwhile
+            pass
+
+    def _finished(self, path: str, _size: int) -> None:
+        if path == self._path:
+            self._stop = None
+
+
 class Services:
     """
     A utility/service class for:
@@ -54,6 +102,10 @@ class Services:
 
     def __init__(self, launcher):
         self.launcher = launcher
+        self._size_scan = SizeScan()
+        self._size_scan.done.connect(self._show_proj_size,
+                                     QtCore.Qt.ConnectionType.QueuedConnection)
+        self._size_shown_for: str | None = None  # job the size label is about
         logging.debug("Services initialized with launcher: %s", launcher)
 
     # ---------------------- Disk / Project Usage ---------------------- #
@@ -92,22 +144,27 @@ class Services:
         )
 
     def _calc_proj_usage(self):
-        """Calculate current project folder size and update the UI label."""
-        self.launcher.proj_size_label.clear()
-
-        if self.launcher.proj_control.job is not None:
-            job_path = self.launcher.proj_control.job_path
-            logging.debug("Calculating project usage for %s", job_path)
-
-            size = Services.get_folder_size(job_path)
-            logging.debug(
-                "Project size: %s bytes (%s)", size, Services.format_size(size)
-            )
-
-            text = f"This project uses {Services.format_size(size)}"
-            self.launcher.proj_size_label.setText(text)
-        else:
+        """Measure the current project's folder in the background; the label
+        keeps the last size until the new one is there."""
+        if self.launcher.proj_control.job is None:
             logging.debug("No job found in proj_control, skipping project usage calc")
+            self.launcher.proj_size_label.clear()
+            self._size_shown_for = None
+            return
+        job_path = str(self.launcher.proj_control.job_path)
+        if self._size_shown_for != job_path:
+            self.launcher.proj_size_label.setText("Measuring project size…")
+            self._size_shown_for = job_path
+        self._size_scan.request(job_path)
+
+    def _show_proj_size(self, job_path: str, size: int) -> None:
+        """A project's size is known: show it if that project is still open."""
+        pc = self.launcher.proj_control
+        if pc.job is None or str(pc.job_path) != job_path:
+            return
+        logging.debug("Project size: %s bytes", size)
+        self.launcher.proj_size_label.setText(
+            f"This project uses {Services.format_size(size)}")
 
     # ---------------------- Shot / task lookups ---------------------- #
     #
@@ -368,13 +425,16 @@ class Services:
     # ---------------------- Static Utilities ---------------------- #
 
     @staticmethod
-    def get_folder_size(path: str) -> int:
-        """Recursively calculate total folder size in bytes."""
+    def get_folder_size(path: str, stop: threading.Event | None = None) -> int:
+        """Recursively calculate total folder size in bytes. Setting `stop`
+        ends it early."""
         logging.debug("Calculating folder size for %s", path)
         total_size = 0
         # Files can vanish or be unreadable mid-scan; skip them instead of
         # raising inside the timer callback.
         for root, _dirs, files in os.walk(path, onerror=lambda e: None):
+            if stop is not None and stop.is_set():
+                break
             for name in files:
                 try:
                     st = os.lstat(os.path.join(root, name))

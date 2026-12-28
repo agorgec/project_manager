@@ -112,6 +112,11 @@ def setup_shot_output(node) -> bool:
 
 
 def shot_pattern() -> str:
-    """Multi-shot pattern: this sequence's shots (shot/<SEQ>_*), else every shot."""
+    """Multi-shot pattern: this sequence's shots (shot/<SEQ>_*, without those of
+    a sequence whose name starts the same), else every shot."""
     seq = os.environ.get("SEQ")
-    return f"shot/{seq}_*" if seq else "shot/*"
+    if not seq:
+        return "shot/*"
+    from hio import shot_follow
+    from utils.usdproject import iter_units, sequence_shot_pattern
+    return sequence_shot_pattern(iter_units(shot_follow._settings()), seq)

@@ -193,6 +193,8 @@ def _publish_changes(node, ctx: dict) -> tuple[dict, dict]:
     from hio import asset_target
     settings = library._settings(job_path())
     stored = settings.get("assets", {}).get(ctx["type"].lower(), {}).get(ctx["name"], {})
+    if node.parm(TAGS_PARM) is None:
+        return {}, stored
     try:
         base = json.loads(node.userData(BASE_KEY) or "null")
     except ValueError:
@@ -203,7 +205,7 @@ def _publish_changes(node, ctx: dict) -> tuple[dict, dict]:
 def record_extra(node, ctx: dict) -> dict:
     """Library fields for the publish record's `extra`: the asset's values
     after this publish."""
-    if node is None or node.parm(TAGS_PARM) is None or job_path() is None:
+    if node is None or job_path() is None:
         return {}
     changed, stored = _publish_changes(node, ctx)
     return {"tags": changed.get("tags", stored.get("tags", [])),
@@ -240,15 +242,17 @@ def _show(node, asset: library.Asset) -> None:
 def on_published(node, ctx: dict) -> library.Asset | None:
     """After a publish: save the changed fields and refresh the asset's
     catalog item. The node then shows the asset's values (not with Custom
-    Multi Asset, where the fields belong to no single asset)."""
+    Multi Asset, where the fields belong to no single asset). A node without
+    the fields (Custom Multi Asset in a shot or set task) changes no values,
+    but its asset still goes in the catalog."""
     job = job_path()
-    if job is None or node is None or node.parm(TAGS_PARM) is None:
+    if job is None or node is None:
         return None
     try:
         from hio import asset_target
         changed, _stored = _publish_changes(node, ctx)
         asset = library.set_asset_info(job, ctx["type"].lower(), ctx["name"], **changed)
-        if not asset_target.is_root_mode(node):
+        if node.parm(TAGS_PARM) is not None and not asset_target.is_root_mode(node):
             _show(node, asset)
     except Exception:
         logging.exception("Could not update the asset library for %s", ctx.get("unit"))

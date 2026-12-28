@@ -25,6 +25,10 @@ RESERVED_NAMES = {*META_KEYS, "publish_only"}
 
 ARCHIVE_DIR = "_archive"
 
+# Folders of the per-item mirrors that older jobs have besides the work tree,
+# e.g. cache/sq010/sh010 and cache/assets/prop/chair
+_MIRRORS = (("cache",), ("renders", "3d"), ("renders", "comp"), ("publish",))
+
 
 def validate_name(name: str, what: str = "name") -> str:
     """
@@ -698,7 +702,7 @@ class ProjectController:
                 set(_collect_resolved_paths(node)), key=lambda p: len(Path(p).parts)
             )
             for path_str in all_paths:
-                path = Path(path_str)
+                path = _path_in_job(path_str, key_path, job_root)
                 if not path.is_dir():
                     logging.debug("Not a directory, skipping: %s", path)
                     continue
@@ -724,6 +728,9 @@ class ProjectController:
                     except OSError:
                         pass
 
+            if all_paths and not moved_any:
+                logging.warning("Omitted %s, but none of its folders were found",
+                                "/".join(key_path))
             del parent[name]
             _prune_empty(settings, key_path[:-1])
             self.settings = settings
@@ -795,6 +802,26 @@ def _collect_resolved_paths(node) -> list[str]:
             paths.extend(_collect_resolved_paths(value))
     paths.extend(node.get("resolved_paths", []))
     return paths
+
+
+def _path_in_job(path_str: str, key_path: tuple[str, ...], job_root: Path) -> Path:
+    """
+    Where a stored folder of the item at `key_path` is now. Settings hold full
+    paths, so after a job is moved, renamed or mounted elsewhere they point to
+    its old place: the part from the item's tree on is then looked up in this
+    job. Paths that are inside the job, or not the item's, are returned as is.
+    """
+    path = Path(path_str)
+    if path.resolve().is_relative_to(job_root):
+        return path
+    trees = [mirror + tail for mirror in _MIRRORS for tail in (key_path, key_path[1:])]
+    for tree in (*trees, key_path):
+        for i in range(len(path.parts) - len(tree), 0, -1):
+            if path.parts[i:i + len(tree)] == tree:
+                moved = job_root.joinpath(*path.parts[i:])
+                if moved.is_dir():
+                    return moved
+    return path
 
 
 def _role_children(node: dict, role: str):

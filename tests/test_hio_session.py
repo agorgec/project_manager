@@ -171,3 +171,19 @@ def test_back_to_my_task_keeps_the_branch(s, task):
     assert dialog.ui.branch_combo.currentText() == "wind"
     assert dialog.hio.branch_path.name == "wind"
     dialog.deleteLater()
+
+
+def test_save_never_replaces_a_hip_the_settings_do_not_know(s):
+    m = s.manager()
+    first = Path(m.get_nested_dict(m.target_keys)["v1"]["Hip"])
+    first.write_text("precious")
+    other = first.with_name("sq010_sh010_main_fx_someone_v4.hipnc")   # another user's
+    other.write_text("theirs")
+    first.with_name("sq010_sh010_wind_fx_someone_v9.hiplc").write_text("another branch")
+    with m.sm.locked() as settings:                  # omitted, then made again
+        settings["sequences"]["sq010"]["sh010"]["fx"]["houdini"].pop("main")
+
+    assert s.HIOManager().quick_save("again")
+    m = s.manager()
+    assert set(m.get_nested_dict(m.target_keys)) == {"v5"}
+    assert first.read_text() == "precious"

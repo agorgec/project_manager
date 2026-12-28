@@ -13,16 +13,18 @@ from utils.domain import Asset, Job, Sequence, Shot  # noqa: E402
 from utils.projcontrol import ProjectController  # noqa: E402
 
 
-def test_one_bad_unit_does_not_stop_the_others(tmp_path, monkeypatch):
+@pytest.fixture
+def pc(tmp_path):
     pc = ProjectController(tmp_path, Job("show", 24))
     pc.create_job()
     pc.create_asset(Asset("prop", "printer", (1, 2)))
     pc.create_sequence(Sequence("sq010"))
     pc.create_shot(Shot("sh010", (1, 10)), Sequence("sq010"))
-    with pc.sm.locked() as settings:          # made before such names were refused
-        prop = settings["assets"]["prop"]
-        prop["3d_printer"] = prop.pop("printer")
+    return pc
 
+
+@pytest.fixture
+def shotbuilder_sync(tmp_path, monkeypatch):
     usd, made = tmp_path / "usd", []
 
     class Config:
@@ -52,7 +54,26 @@ def test_one_bad_unit_does_not_stop_the_others(tmp_path, monkeypatch):
     monkeypatch.delitem(sys.modules, "hio.shotbuilder_sync", raising=False)
     from hio import shotbuilder_sync
 
+    yield shotbuilder_sync
+    sys.modules.pop("hio.shotbuilder_sync", None)
+
+
+def test_one_bad_unit_does_not_stop_the_others(pc, shotbuilder_sync):
+    with pc.sm.locked() as settings:          # made before such names were refused
+        prop = settings["assets"]["prop"]
+        prop["3d_printer"] = prop.pop("printer")
     summary = shotbuilder_sync.sync(pc.job_path, set_context=False)
-    monkeypatch.delitem(sys.modules, "hio.shotbuilder_sync")
     assert summary["failed"] == ["asset/prop_3d_printer"]
     assert set(summary["created"]) == {"seq/sq010", "shot/sq010_sh010"}
+
+
+def test_only_one_unit(pc, shotbuilder_sync, tmp_path):
+    pc.create_asset(Asset("prop", "chair", (1, 2)))
+    shotbuilder_sync.sync(pc.job_path, set_context=False)
+    pc.create_asset(Asset("prop", "bench", (1, 2)))
+    pc.omit(["assets", "prop", "chair"])
+    pc.create_shot(Shot("sh020", (1, 10)), Sequence("sq010"))
+    summary = shotbuilder_sync.sync(pc.job_path, set_context=False, only="asset/prop_bench")
+    assert summary["created"] == ["asset/prop_bench"]
+    assert summary["layers"] == [str(tmp_path / "usd/asset/prop_bench/layout.usda")]
+    assert summary["deprecated"] == [] and not (tmp_path / "usd/shot/sq010_sh020").exists()

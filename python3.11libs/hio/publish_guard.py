@@ -86,6 +86,19 @@ def target_layers(node) -> list[str]:
     return layers
 
 
+def _in_sequence(units: list[str], seq: str | None) -> set[str]:
+    """Those of `units` that are shots of the sequence `seq`."""
+    if not seq:
+        return set()
+    from hio import shot_follow
+    from utils.usdproject import iter_units, shot_sequence
+    known = iter_units(shot_follow._settings())
+    shots = {u for u in units if u.startswith(f"shot/{seq}_")}
+    if not known:                            # settings unreadable: the name must do
+        return shots
+    return {u for u in shots if shot_sequence(known, u.split("/", 1)[1]) == seq}
+
+
 def problems(node, task: dict | None = None) -> list[str]:
     """What looks wrong about publishing this node from the launched task."""
     task = task or launched_task()
@@ -95,11 +108,12 @@ def problems(node, task: dict | None = None) -> list[str]:
     seq = task.get("seq")
     out = []
     multi = node.parm("multishot") is not None and node.parm("multishot").eval()
-    for unit in target_units(node):
-        in_sequence = bool(seq) and unit.startswith(f"shot/{seq}_")
+    units = target_units(node)
+    own_shots = _in_sequence(units, seq)
+    for unit in units:
         if unit in allowed:
             continue
-        if in_sequence and (task["unit"].startswith("seq/") or multi):
+        if unit in own_shots and (task["unit"].startswith("seq/") or multi):
             continue                         # a sequence's own shots
         out.append(f"publishes into {unit}, but this scene belongs to {task['unit']} {task['task']}")
     for layer in target_layers(node):
