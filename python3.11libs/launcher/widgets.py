@@ -184,6 +184,34 @@ class OpaquePopups(QtCore.QObject):
 KEY_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
 
 
+# Settings groups the tree lists
+TREE_GROUPS = ("episodes", "sequences", "sets", "assets")
+
+
+def tree_shape(data):
+    """
+    What the tree shows of a settings node, as a comparable value: names,
+    roles, frame ranges and set links, but not the versions HIO saves (those
+    change the settings without changing the tree).
+    """
+    if not isinstance(data, dict):
+        return None
+    own = (data.get("user_role"), str(data.get("frange")), linked_set(data),
+           bool(data.get("publish_only")))
+    if data.get("leaf") is True:
+        return own
+    is_sequence = data.get("user_role") == "sequence"
+    return own + tuple(
+        (key, tree_shape(value)) for key, value in sorted(data.items())
+        if isinstance(value, dict) and key != "resolved_paths"
+        and (value.get("user_role") or not is_sequence))
+
+
+def settings_shape(settings: dict) -> tuple:
+    """tree_shape of every group the tree lists."""
+    return tuple(tree_shape(settings.get(group) or {}) for group in TREE_GROUPS)
+
+
 class TreeSetup:
     """
     Configure and populate a QTreeView based on project settings.
@@ -201,6 +229,7 @@ class TreeSetup:
         """
         self.launcher = launcher
         self.model = QStandardItemModel()
+        self.shape = None       # settings_shape of the listed project
         logging.debug("TreeSetup initialized with launcher: %s", launcher)
 
     def apply_style(self):
@@ -287,9 +316,13 @@ class TreeSetup:
             parent_item.appendRow([name_item, info_item])
             self.dict_to_tree_items(name_item, value, depth + 1)
 
-    def reload(self):
+    def reload(self, notify: bool = True):
         """
         Reload the tree model with updated project settings.
+
+        Args:
+            notify: Tell the launcher, which selects the shown item again. The
+                live update restores the whole view itself instead.
         """
         logging.debug("Reloading task tree model")
         self.model.clear()
@@ -303,6 +336,7 @@ class TreeSetup:
                 logging.exception("Could not read settings for %s", job_path)
                 updated_settings = {}
             self.launcher.proj_settings = updated_settings
+            self.shape = settings_shape(updated_settings)
 
             tasks = {}
             episodes = self.launcher.proj_settings.get("episodes", None)
@@ -340,7 +374,7 @@ class TreeSetup:
             self.model.sort(0, QtCore.Qt.SortOrder.AscendingOrder)
             logging.debug("Task tree reload complete")
         after = getattr(self.launcher, "_after_tree_reload", None)
-        if after is not None:
+        if notify and after is not None:
             after()
 
     def init_tree(self):
